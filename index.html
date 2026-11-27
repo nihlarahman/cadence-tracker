@@ -1,0 +1,3546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cadence — Personal Habit & Life Tracker</title>
+
+  <!-- PWA / install support -->
+  <meta name="theme-color" content="#3b6e52" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Cadence" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+
+  <!-- Apply saved theme before first paint (prevents a light flash in dark mode) -->
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('cadence_habit_tracker_v1') || 'null');
+        var t = s && s.settings && s.settings.theme;
+        var dark = t ? t === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            stone: {
+              50: '#fafaf9',
+              100: '#f5f5f4',
+              200: '#e7e5e4',
+              300: '#d6d3d1',
+              400: '#a8a29e',
+              500: '#78716c',
+              600: '#57534e',
+              700: '#44403c',
+              800: '#292524',
+              900: '#1c1917',
+            },
+            sage: {
+              50: '#f4f7f5',
+              100: '#e4ede7',
+              200: '#c7dbd0',
+              600: '#3b6e52',
+              700: '#2d563f',
+            },
+            amber: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              600: '#b45309',
+              700: '#92400e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #fafaf9;
+      color: #1c1917;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f5f5f4;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d6d3d1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a8a29e;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Heatmap + mood                                                      */
+    /* ------------------------------------------------------------------ */
+    .hm-cell { width: 13px; height: 13px; border-radius: 3px; display: block; padding: 0; border: 0; }
+    button.hm-cell { cursor: pointer; }
+    button.hm-cell:hover { transform: scale(1.25); }
+    .hm0 { background: #e7e5e4; }
+    .hm1 { background: #c7dbd0; }
+    .hm2 { background: #8fbca4; }
+    .hm3 { background: #5b9a79; }
+    .hm4 { background: #3b6e52; }
+    .hm-future { background: transparent; }
+    .hm-cell.is-active { outline: 2px solid #b45309; outline-offset: 1px; }
+    .mood-btn { font-size: 1.35rem; line-height: 1; padding: 0.4rem 0.55rem; border-radius: 0.75rem; border: 1px solid #e7e5e4; background: #fafaf9; transition: transform .1s, background .15s; }
+    .mood-btn:hover { transform: scale(1.12); }
+    .mood-btn.sel { border-color: #3b6e52; background: #e4ede7; box-shadow: 0 0 0 2px rgba(59,110,82,.25); }
+    .mood-dot { font-size: .95rem; line-height: 1; width: 20px; text-align: center; }
+    .mood-dot.empty { opacity: .25; filter: grayscale(1); }
+
+    /* ------------------------------------------------------------------ */
+    /* Dark mode (class-based, overrides the utility classes used in app)  */
+    /* ------------------------------------------------------------------ */
+    html.dark { color-scheme: dark; }
+    .dark body { background-color: #161412; color: #e7e5e4; }
+    .dark .bg-white { background-color: #1f1c1a !important; }
+    .dark .bg-white\/95 { background-color: rgba(31, 28, 26, 0.95) !important; }
+    .dark .bg-stone-50 { background-color: #262220 !important; }
+    .dark .bg-stone-50\/70 { background-color: rgba(38, 34, 32, 0.7) !important; }
+    .dark .bg-stone-100 { background-color: #2e2926 !important; }
+    .dark .bg-stone-200 { background-color: #3a3532 !important; }
+    .dark .hover\:bg-white:hover,
+    .dark .hover\:bg-stone-50:hover,
+    .dark .hover\:bg-stone-100:hover { background-color: #34302d !important; }
+    .dark .hover\:bg-stone-200:hover { background-color: #3d3835 !important; }
+    .dark .bg-stone-900 { background-color: #e7e5e4 !important; color: #1c1917 !important; }
+    .dark .bg-stone-900.text-white,
+    .dark .bg-stone-900 .text-white { color: #1c1917 !important; }
+    .dark .hover\:bg-stone-800:hover { background-color: #d6d3d1 !important; }
+    .dark .text-stone-900 { color: #f5f5f4 !important; }
+    .dark .text-stone-800 { color: #e7e5e4 !important; }
+    .dark .text-stone-700 { color: #d6d3d1 !important; }
+    .dark .text-stone-600 { color: #bdb8b4 !important; }
+    .dark .text-stone-500 { color: #a8a29e !important; }
+    .dark .text-stone-400 { color: #8a847f !important; }
+    .dark .hover\:text-stone-900:hover,
+    .dark .hover\:text-stone-700:hover { color: #f5f5f4 !important; }
+    .dark .border-stone-100 { border-color: #2e2926 !important; }
+    .dark .border-stone-200,
+    .dark .border-stone-200\/70 { border-color: #3a3532 !important; }
+    .dark .border-stone-300 { border-color: #4a4541 !important; }
+    .dark .hover\:border-stone-300:hover,
+    .dark .hover\:border-stone-400:hover { border-color: #6b645f !important; }
+    .dark .focus\:border-stone-400:focus { border-color: #6b645f !important; }
+
+    .dark .bg-sage-50,
+    .dark .bg-sage-50\/70,
+    .dark .bg-sage-50\/50 { background-color: rgba(59, 110, 82, 0.16) !important; }
+    .dark .bg-sage-100 { background-color: rgba(59, 110, 82, 0.32) !important; }
+    .dark .hover\:bg-sage-100:hover { background-color: rgba(59, 110, 82, 0.42) !important; }
+    .dark .border-sage-200,
+    .dark .border-sage-200\/80 { border-color: rgba(124, 196, 155, 0.30) !important; }
+    .dark .text-sage-700,
+    .dark .text-sage-600 { color: #8fd0ab !important; }
+
+    .dark .bg-amber-50 { background-color: rgba(180, 83, 9, 0.16) !important; }
+    .dark .bg-amber-100,
+    .dark .bg-amber-100\/80 { background-color: rgba(180, 83, 9, 0.30) !important; }
+    .dark .border-amber-200,
+    .dark .border-amber-300 { border-color: rgba(245, 158, 11, 0.40) !important; }
+    .dark .text-amber-900,
+    .dark .text-amber-800 { color: #fcd34d !important; }
+    .dark .text-amber-700,
+    .dark .text-amber-600 { color: #f5b04a !important; }
+
+    .dark ::placeholder { color: #78716c !important; }
+    .dark select option { background-color: #1f1c1a; color: #e7e5e4; }
+    .dark ::-webkit-scrollbar-track { background: #1f1c1a; }
+    .dark ::-webkit-scrollbar-thumb { background: #4a4541; }
+
+    .dark .hm0 { background: #2e2926; }
+    .dark .hm1 { background: #27483a; }
+    .dark .hm2 { background: #2f6a4c; }
+    .dark .hm3 { background: #3f8a63; }
+    .dark .hm4 { background: #66b88a; }
+    .dark .mood-btn { background: #262220; border-color: #3a3532; }
+    .dark .mood-btn.sel { background: rgba(59, 110, 82, 0.32); border-color: #7cc49b; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-stone-50 text-stone-900">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sage-600 text-white flex items-center justify-center shadow-sm">
+          <i class="fa-solid fa-compass text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-stone-900">Cadence</h1>
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-sage-100 text-sage-700">
+              Personal OS
+            </span>
+          </div>
+          <p class="text-xs text-stone-500 hidden sm:block">
+            Steady habits, gentle consistency, and intentional life modules
+          </p>
+        </div>
+      </div>
+
+      <!-- Date Selector & Bare Minimum Mode Toggle -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div class="flex items-center bg-stone-100 border border-stone-200 rounded-xl p-1">
+          <button
+            id="prevDayBtn"
+            type="button"
+            title="Previous Day"
+            class="p-2 rounded-lg text-stone-600 hover:bg-white hover:text-stone-900 transition"
+          >
+            <i class="fa-solid fa-chevron-left text-xs"></i>
+          </button>
+          <input
+            id="activeDateInput"
+            type="date"
+            aria-label="Selected Date"
+            class="bg-transparent text-xs sm:text-sm font-medium text-stone-800 px-2 py-1 focus:outline-none"
+          />
+          <button
+            id="nextDayBtn"
+            type="button"
+            title="Next Day"
+            class="p-2 rounded-lg text-stone-600 hover:bg-white hover:text-stone-900 transition"
+          >
+            <i class="fa-solid fa-chevron-right text-xs"></i>
+          </button>
+          <button
+            id="todayBtn"
+            type="button"
+            class="ml-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-white text-stone-700 border border-stone-200 hover:bg-stone-50 transition"
+          >
+            Today
+          </button>
+        </div>
+
+        <button
+          id="bareMinToggleBtn"
+          type="button"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition shadow-xs"
+          title="Switch between Full Target and Bare Minimum (low-energy/busy day) targets"
+        >
+          <i id="bareMinIcon" class="fa-solid fa-feather-pointed"></i>
+          <span id="bareMinLabel">Standard Mode</span>
+        </button>
+
+        <button
+          id="installAppBtn"
+          type="button"
+          title="Install Cadence as an app"
+          class="hidden inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-sage-200 bg-sage-50 text-sage-700 hover:bg-sage-100 transition"
+        >
+          <i class="fa-solid fa-download"></i>
+          <span class="hidden sm:inline">Install</span>
+        </button>
+
+        <button
+          id="themeToggleBtn"
+          type="button"
+          aria-label="Toggle dark mode"
+          title="Toggle dark mode"
+          class="p-2.5 rounded-xl border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 transition"
+        >
+          <i id="themeIcon" class="fa-solid fa-moon"></i>
+        </button>
+
+        <button
+          id="openNewHabitBtn"
+          type="button"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition shadow-xs"
+        >
+          <i class="fa-solid fa-plus"></i>
+          <span>New Habit</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary View Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 border-t border-stone-100 overflow-x-auto">
+      <nav id="mainTabs" class="flex items-center gap-1 sm:gap-2 py-1.5 min-w-max" aria-label="Main Sections">
+        <button data-tab="today" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-list-check"></i>
+          <span>Daily Habits</span>
+        </button>
+        <button data-tab="prayer" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-mosque"></i>
+          <span>Prayer</span>
+        </button>
+        <button data-tab="quran" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-book-open-reader"></i>
+          <span>Quran & Reflection</span>
+        </button>
+        <button data-tab="skills" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-guitar"></i>
+          <span>Skills & Reading</span>
+        </button>
+        <button data-tab="body-wealth" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-coins"></i>
+          <span>Weight & Gold</span>
+        </button>
+        <button data-tab="review" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
+          <i class="fa-solid fa-calendar-check"></i>
+          <span>Weekly Review & Data</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Inline Notification Banner (replaces alert/confirm) -->
+  <div id="toastBanner" class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3 hidden">
+    <div class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs sm:text-sm shadow-sm">
+      <div class="flex items-center gap-2.5">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-sage-200"></i>
+        <span id="toastMessage">Saved.</span>
+      </div>
+      <button id="toastCloseBtn" type="button" class="text-stone-400 hover:text-white p-1">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Summary Strip (Always visible for orientation) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Today Completion -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+        <div class="flex items-center justify-between text-xs font-medium text-stone-500 mb-1">
+          <span>Selected Day Progress</span>
+          <i class="fa-solid fa-check-double text-sage-600"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="statDayPct" class="text-2xl font-bold text-stone-900">0%</span>
+          <span id="statDayFraction" class="text-xs text-stone-500">0/0 habits</span>
+        </div>
+        <div class="w-full h-2 bg-stone-100 rounded-full mt-2.5 overflow-hidden">
+          <div id="statDayBar" class="h-full bg-sage-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 14-Day Rolling Consistency -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+        <div class="flex items-center justify-between text-xs font-medium text-stone-500 mb-1">
+          <span>14-Day Consistency</span>
+          <i class="fa-solid fa-wave-square text-sage-600"></i>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="statRollingPct" class="text-2xl font-bold text-stone-900">0%</span>
+          <span class="text-xs text-stone-500">no harsh resets</span>
+        </div>
+        <p class="text-[11px] text-stone-400 mt-2">
+          Measures steady return over 14 days
+        </p>
+      </div>
+
+      <!-- Quran Bookmark -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+        <div class="flex items-center justify-between text-xs font-medium text-stone-500 mb-1">
+          <span>Quran Bookmark</span>
+          <i class="fa-solid fa-bookmark text-amber-600"></i>
+        </div>
+        <div id="statQuranBookmark" class="text-base sm:text-lg font-bold text-stone-900 truncate">
+          Al-Baqarah · Ayah 1
+        </div>
+        <p id="statQuranMeta" class="text-[11px] text-stone-500 mt-1 truncate">
+          Juz 1 · Page 2
+        </p>
+      </div>
+
+      <!-- Latest Weight & Gold -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+        <div class="flex items-center justify-between text-xs font-medium text-stone-500 mb-1">
+          <span>Weight & Gold Vault</span>
+          <i class="fa-solid fa-scale-balanced text-amber-600"></i>
+        </div>
+        <div id="statLatestWeight" class="text-base sm:text-lg font-bold text-stone-900">
+          -- kg
+        </div>
+        <p id="statTotalGold" class="text-[11px] text-stone-500 mt-1 truncate">
+          0.00 g logged
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: DAILY HABITS (Time-of-day stacking, categories, mood/energy) -->
+    <!-- ===================================================================== -->
+    <section id="tab-today" class="tab-panel space-y-6">
+      <!-- Prayer strip (quick tick for the selected day) -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-sage-100 text-sage-700 flex items-center justify-center">
+              <i class="fa-solid fa-mosque text-sm"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-bold text-stone-900">Prayers</h2>
+              <p id="prayerStripHijri" class="text-xs text-stone-500">&nbsp;</p>
+            </div>
+          </div>
+          <button type="button" data-open-prayer-tab class="text-left sm:text-right group">
+            <span id="prayerStripNext" class="text-xs font-semibold text-sage-700 group-hover:underline"></span>
+          </button>
+        </div>
+        <div id="prayerStripChips" class="grid grid-cols-5 gap-2"></div>
+      </div>
+
+      <!-- Filter Bar & Mood/Energy Check-in -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <!-- Category Pills -->
+          <div class="flex flex-wrap items-center gap-1.5" id="categoryFilterBar">
+            <button data-cat="all" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">All Areas</button>
+            <button data-cat="spiritual" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">Quran & Spirit</button>
+            <button data-cat="skills" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">Skills</button>
+            <button data-cat="reading" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">Reading</button>
+            <button data-cat="body" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">Weight & Body</button>
+            <button data-cat="hr" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">HR & Career</button>
+            <button data-cat="life" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-medium transition">Life & Wealth</button>
+          </div>
+
+          <!-- Search & Grace Info -->
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 sm:w-56">
+              <i class="fa-solid fa-magnifying-glass text-xs text-stone-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                id="habitSearchInput"
+                type="text"
+                placeholder="Filter habits or cues..."
+                class="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-stone-400"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Daily Energy, Mood & Note Strip -->
+        <div class="pt-3 border-t border-stone-100 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 mb-1.5">
+              <i class="fa-solid fa-battery-three-quarters mr-1 text-sage-600"></i> Energy Level
+            </label>
+            <div id="energySelector" class="flex items-center gap-1.5">
+              <button type="button" data-val="1" class="energy-btn flex-1 py-1.5 rounded-lg text-xs font-medium border">Low</button>
+              <button type="button" data-val="2" class="energy-btn flex-1 py-1.5 rounded-lg text-xs font-medium border">Steady</button>
+              <button type="button" data-val="3" class="energy-btn flex-1 py-1.5 rounded-lg text-xs font-medium border">High</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 mb-1.5">
+              <i class="fa-solid fa-face-smile mr-1 text-amber-600"></i> Mental State / Tone
+            </label>
+            <select id="dayMoodSelect" class="w-full px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-stone-400">
+              <option value="Calm & Focused">Calm & Focused</option>
+              <option value="Motivated">Motivated</option>
+              <option value="Busy / HR Heavy">Busy / HR Heavy</option>
+              <option value="Tired / Low Bandwidth">Tired / Low Bandwidth</option>
+              <option value="Reflective">Reflective</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="dayReflectionInput" class="block text-xs font-semibold text-stone-600 mb-1.5">
+              <i class="fa-solid fa-pen-to-square mr-1 text-stone-500"></i> Quick Daily Note
+            </label>
+            <input
+              id="dayReflectionInput"
+              type="text"
+              placeholder="One win or boundary kept today..."
+              class="w-full px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-stone-400"
+            />
+          </div>
+        </div>
+        <div class="pt-3 border-t border-stone-100 flex flex-col md:flex-row md:items-center gap-3 md:gap-8">
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 mb-1.5">
+              <i class="fa-solid fa-heart-pulse mr-1 text-rose-500"></i> How does today feel?
+            </label>
+            <div id="moodEmojiRow" class="flex items-center gap-1.5" role="group" aria-label="Mood for the day"></div>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[11px] font-medium text-stone-500 mb-1.5">Mood · last 14 days</div>
+            <div id="moodTrend" class="flex items-center flex-wrap gap-0.5"></div>
+            <p id="moodInsight" class="text-[11px] text-stone-500 mt-1.5"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Time-of-Day Habit Groups Container -->
+      <div id="timeBlocksContainer" class="space-y-6"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB: PRAYER (Salah tracker with live times)                            -->
+    <!-- ===================================================================== -->
+    <section id="tab-prayer" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-4">
+            <div>
+              <span id="prayerPlacePill" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 mb-2">
+                <i class="fa-solid fa-location-dot"></i> Sharjah
+              </span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">Salah Tracker</h2>
+              <p id="prayerTabHijri" class="text-xs sm:text-sm text-stone-500 mt-0.5">&nbsp;</p>
+            </div>
+          </div>
+
+          <div id="prayerNextCard"></div>
+          <div id="prayerTimesGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+          <div id="prayerStatusMsg" class="text-xs text-stone-500"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
+          <div>
+            <h3 class="text-base font-bold text-stone-900">Location & method</h3>
+            <p class="text-xs text-stone-500">Times come from the free Aladhan service and are cached for offline use.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1" for="prayerCityInput">City</label>
+              <input id="prayerCityInput" type="text" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1" for="prayerCountryInput">Country</label>
+              <input id="prayerCountryInput" type="text" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1" for="prayerMethodSelect">Calculation method</label>
+              <select id="prayerMethodSelect" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+                <option value="16">UAE (Dubai) – default for Sharjah</option>
+                <option value="8">Gulf Region</option>
+                <option value="4">Umm Al-Qura (Makkah)</option>
+                <option value="3">Muslim World League</option>
+                <option value="2">ISNA (North America)</option>
+                <option value="5">Egyptian General Authority</option>
+                <option value="1">Karachi (Univ. of Islamic Sciences)</option>
+              </select>
+            </div>
+            <button id="prayerSaveBtn" type="button" class="w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-sage-600 text-white hover:bg-sage-700 transition">
+              <i class="fa-solid fa-rotate mr-1.5"></i> Save & refresh times
+            </button>
+          </div>
+          <p class="text-[11px] text-stone-400 leading-relaxed">
+            Calculated times can differ from your local mosque or official Awqaf timetable by a few minutes. Treat them as a guide.
+          </p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+          <div>
+            <h3 class="text-base font-bold text-stone-900">Last 7 days</h3>
+            <p class="text-xs text-stone-500">Tap a dot to log a prayer you forgot to tick</p>
+          </div>
+          <span id="prayerWeekSummary" class="text-xs font-semibold text-sage-700"></span>
+        </div>
+        <div class="overflow-x-auto"><div id="prayerWeekGrid" class="min-w-[440px]"></div></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: QURAN & REFLECTION MODULE                                      -->
+    <!-- ===================================================================== -->
+    <section id="tab-quran" class="tab-panel hidden space-y-6">
+      <!-- Khatm goal planner -->
+      <div id="quranGoalCard" class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Bookmark & Quick Log Card -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-4">
+            <div>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 mb-2">
+                <i class="fa-solid fa-seedling"></i> Gentle Consistency · No Streak Guilt
+              </span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">Read Quran & Bookmark Pointer</h2>
+              <p class="text-xs sm:text-sm text-stone-500 mt-0.5">
+                Track by pages, ayahs, minutes, or surah/juz, keep your current place, and jot down reflections.
+              </p>
+            </div>
+          </div>
+
+          <!-- Current Bookmark Editor -->
+          <div class="bg-sage-50/70 border border-sage-200/80 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-sage-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-bookmark"></i> Active Reading Bookmark
+              </h3>
+              <span class="text-xs text-stone-500">Updates automatically when logging or saving</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-stone-600 mb-1">Surah Name</label>
+                <input id="quranBookmarkSurah" type="text" placeholder="e.g., Al-Mulk" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Ayah #</label>
+                <input id="quranBookmarkAyah" type="number" min="1" placeholder="1" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Juz / Page</label>
+                <input id="quranBookmarkMeta" type="text" placeholder="Juz 29 · p.562" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm" />
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button id="saveQuranBookmarkBtn" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sage-600 text-white hover:bg-sage-700 transition">
+                <i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Bookmark
+              </button>
+            </div>
+          </div>
+
+          <!-- Log Reading Session Form -->
+          <form id="quranLogForm" class="space-y-4">
+            <h3 class="text-sm font-bold text-stone-800">Log a Quran Session</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Unit Type</label>
+                <select id="quranUnitType" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+                  <option value="pages">Pages</option>
+                  <option value="ayahs">Ayahs (Verses)</option>
+                  <option value="minutes">Minutes</option>
+                  <option value="surah/juz">Surah / Juz Portion</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Amount / Duration</label>
+                <input id="quranAmount" type="number" step="0.5" min="0.5" required placeholder="e.g., 4" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Date</label>
+                <input id="quranLogDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <!-- Context Tags -->
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1.5">Context Tags (click to toggle)</label>
+              <div id="quranContextTags" class="flex flex-wrap gap-2">
+                <!-- Populated via JS -->
+              </div>
+            </div>
+
+            <!-- Optional New Bookmark After Session -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Move Bookmark To Surah (optional)</label>
+                <input id="quranNextSurah" type="text" placeholder="Leave blank to keep current" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Move Bookmark To Ayah # (optional)</label>
+                <input id="quranNextAyah" type="number" min="1" placeholder="e.g., 15" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <!-- Reflection Note -->
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Reflection / Tadabbur / Tafsir Note</label>
+              <textarea id="quranReflectionNote" rows="2" placeholder="Meaning, reminder, or takeaway from today's recitation..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+            </div>
+
+            <button type="submit" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">
+              <i class="fa-solid fa-plus mr-1.5"></i> Add Quran Log
+            </button>
+          </form>
+        </div>
+
+        <!-- Gentle Summary & Recent Logs -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-4">
+            <h3 class="text-base font-bold text-stone-900">Recent Recitation & Notes</h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+                <span class="text-[11px] text-stone-500 block">Sessions (30d)</span>
+                <span id="quran30dCount" class="text-xl font-bold text-stone-900">0</span>
+              </div>
+              <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+                <span class="text-[11px] text-stone-500 block">Active Days (14d)</span>
+                <span id="quran14dDays" class="text-xl font-bold text-sage-700">0 / 14</span>
+              </div>
+            </div>
+            <div id="quranLogsList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: SKILLS & READING MODULES                                       -->
+    <!-- ===================================================================== -->
+    <section id="tab-skills" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Skill Practice Logger (Guitar, Languages, Skating, Driving) -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900">Skill Practice Sessions</h2>
+              <p class="text-xs text-stone-500">Guitar, new languages, skating, driving & focused drills</p>
+            </div>
+            <i class="fa-solid fa-sliders text-stone-400"></i>
+          </div>
+
+          <form id="skillLogForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Skill Track</label>
+                <select id="skillTrackSelect" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+                  <option value="Guitar">Guitar</option>
+                  <option value="Languages">Languages</option>
+                  <option value="Skating">Skating</option>
+                  <option value="Driving">Driving</option>
+                  <option value="HR / Leadership">HR / Leadership</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Duration (mins)</label>
+                <input id="skillMinutes" type="number" min="1" required placeholder="20" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Date</label>
+                <input id="skillDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Focus Tag</label>
+              <input
+                id="skillFocusTag"
+                type="text"
+                list="skillFocusSuggestions"
+                placeholder="e.g., Chord transitions, Vocabulary flashcards, Balance drills, Lane control"
+                class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"
+              />
+              <datalist id="skillFocusSuggestions">
+                <option value="Chord transitions"></option>
+                <option value="Strumming & rhythm"></option>
+                <option value="Vocabulary flashcards"></option>
+                <option value="Speaking & active output"></option>
+                <option value="Balance & stopping drills"></option>
+                <option value="Lane control & mirrors"></option>
+                <option value="Parking & spatial awareness"></option>
+                <option value="Interview rubric & SOPs"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Session Notes</label>
+              <input id="skillNotes" type="text" placeholder="What improved or what to repeat next time..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">
+              <i class="fa-solid fa-plus mr-1.5"></i> Log Practice Session
+            </button>
+          </form>
+
+          <!-- Skill Totals Strip -->
+          <div id="skillSummaryChips" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2"></div>
+
+          <!-- Skill History List -->
+          <div id="skillLogsList" class="space-y-2 max-h-72 overflow-y-auto pr-1 pt-2 border-t border-stone-100"></div>
+        </div>
+
+        <!-- Reading Module -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900">Reading & Book Takeaways</h2>
+              <p class="text-xs text-stone-500">Log pages or minutes, active book title, and key ideas</p>
+            </div>
+            <i class="fa-solid fa-book text-stone-400"></i>
+          </div>
+
+          <form id="readingLogForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Book Title</label>
+                <input id="readingBookTitle" type="text" required placeholder="e.g., Atomic Habits / The HR Leader's Playbook" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Date</label>
+                <input id="readingDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Pages Read</label>
+                <input id="readingPages" type="number" min="0" placeholder="15" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Minutes Read</label>
+                <input id="readingMinutes" type="number" min="0" placeholder="25" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Key Takeaway / Quote / Note</label>
+              <textarea id="readingTakeaway" rows="2" placeholder="Core concept or practical insight you want to remember..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+            </div>
+
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sage-600 text-white hover:bg-sage-700 transition">
+              <i class="fa-solid fa-plus mr-1.5"></i> Save Reading Entry
+            </button>
+          </form>
+
+          <div id="readingLogsList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1 pt-2 border-t border-stone-100"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: WEIGHT GAIN & GOLD INVESTING                                    -->
+    <!-- ===================================================================== -->
+    <section id="tab-body-wealth" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Weight Gain Check-ins -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900">Weight Gain Check-Ins</h2>
+              <p class="text-xs text-stone-500">Non-punitive trend log paired with daily surplus & protein habits</p>
+            </div>
+            <i class="fa-solid fa-weight-scale text-sage-600"></i>
+          </div>
+
+          <form id="weightLogForm" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Weight (kg)</label>
+              <input id="weightKg" type="number" step="0.1" min="25" max="250" required placeholder="62.4" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Date</label>
+              <input id="weightDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-stone-600 mb-1">Note</label>
+              <input id="weightNote" type="text" placeholder="Morning / post-meal" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div class="sm:col-span-3">
+              <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sage-600 text-white hover:bg-sage-700 transition">
+                <i class="fa-solid fa-plus mr-1.5"></i> Record Weight Check-In
+              </button>
+            </div>
+          </form>
+
+          <div id="weightDeltaSummary" class="p-3.5 rounded-xl bg-sage-50 border border-sage-200/70 text-xs text-stone-700">
+            Log at least two check-ins to see your overall progression.
+          </div>
+
+          <div id="weightLogsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Gold Investing Allocation Ledger -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900">Gold Allocation & Buy Log</h2>
+              <p class="text-xs text-stone-500">Intentional allocation records separate from daily behavior habits</p>
+            </div>
+            <i class="fa-solid fa-coins text-amber-600"></i>
+          </div>
+
+          <form id="goldLogForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Amount Spent</label>
+                <input id="goldAmount" type="number" step="0.01" min="0" required placeholder="500" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Grams / Units</label>
+                <input id="goldGrams" type="number" step="0.001" min="0" required placeholder="2.0" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Date</label>
+                <input id="goldDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Rate / Price Note</label>
+                <input id="goldRate" type="text" placeholder="e.g., 24K / AED 250/g or ETF" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1">Platform / Vault / Account</label>
+                <input id="goldPlatform" type="text" placeholder="e.g., Bullion Vault / Bank Gold" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+              </div>
+            </div>
+
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-700 text-white hover:bg-amber-800 transition">
+              <i class="fa-solid fa-plus mr-1.5"></i> Log Gold Allocation
+            </button>
+          </form>
+
+          <div id="goldTotalsBox" class="grid grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 text-xs">
+            <div>
+              <span class="text-stone-500 block">Total Weight</span>
+              <span id="goldTotalGrams" class="text-base font-bold text-stone-900">0.000 g</span>
+            </div>
+            <div>
+              <span class="text-stone-500 block">Total Allocated</span>
+              <span id="goldTotalSpend" class="text-base font-bold text-stone-900">0.00</span>
+            </div>
+          </div>
+
+          <div id="goldLogsList" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 5: WEEKLY MICRO-REVIEW & BACKUP / EXPORT / IMPORT                 -->
+    <!-- ===================================================================== -->
+    <section id="tab-review" class="tab-panel hidden space-y-6">
+      <!-- Consistency Heatmap -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+          <div>
+            <h2 class="text-lg font-bold text-stone-900">Consistency Heatmap</h2>
+            <p class="text-xs text-stone-500">Past year · tap any day to jump to it</p>
+          </div>
+          <select id="heatmapHabitSelect" aria-label="Habit to show" class="px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm max-w-full"></select>
+        </div>
+        <div class="overflow-x-auto pb-1"><div id="heatmapGrid" class="min-w-max" style="display:flex;gap:3px;"></div></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 text-[11px] text-stone-500">
+          <div id="heatmapSummary"></div>
+          <div class="flex items-center gap-1.5">
+            <span>Less</span>
+            <span class="hm-cell hm0"></span><span class="hm-cell hm1"></span><span class="hm-cell hm2"></span><span class="hm-cell hm3"></span><span class="hm-cell hm4"></span>
+            <span>More</span>
+          </div>
+        </div>
+        <div id="streakChips" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Reminders & Install -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="border-b border-stone-100 pb-3">
+            <h2 class="text-lg font-bold text-stone-900">Reminders</h2>
+            <p class="text-xs text-stone-500">Gentle nudges for habits, prayers and your evening check-in</p>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-stone-50 border border-stone-200">
+            <div class="min-w-0">
+              <p id="notifPermStatus" class="text-xs font-semibold text-stone-800">Notifications: checking…</p>
+              <p class="text-[11px] text-stone-500">Allow notifications to be alerted while Cadence is in the background.</p>
+            </div>
+            <button id="enableNotifBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">Enable</button>
+          </div>
+
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <label class="flex items-center gap-2.5 text-sm text-stone-800">
+                <input id="remNudgeOn" type="checkbox" class="w-4 h-4" style="accent-color:#3b6e52" />
+                Evening check-in nudge
+              </label>
+              <input id="remNudgeTime" type="time" class="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-sm" />
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <label class="flex items-center gap-2.5 text-sm text-stone-800">
+                <input id="remPrayerOn" type="checkbox" class="w-4 h-4" style="accent-color:#3b6e52" />
+                Prayer time reminders
+              </label>
+              <select id="remPrayerLead" class="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-sm">
+                <option value="0">At prayer time</option>
+                <option value="5">5 min before</option>
+                <option value="10">10 min before</option>
+                <option value="15">15 min before</option>
+              </select>
+            </div>
+          </div>
+
+          <details class="rounded-xl border border-stone-200 bg-stone-50/70">
+            <summary class="cursor-pointer select-none px-3 py-2.5 text-sm font-semibold text-stone-800">Habit reminders <span class="text-xs font-normal text-stone-500">(set a time per habit)</span></summary>
+            <div id="habitReminderList" class="px-3 pb-3 space-y-2"></div>
+          </details>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="testNotifBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium border border-stone-200 text-stone-700 hover:bg-stone-50 transition">
+              <i class="fa-solid fa-bell mr-1.5"></i> Send test reminder
+            </button>
+          </div>
+          <p class="text-[11px] text-stone-400 leading-relaxed">
+            Reminders fire while Cadence is open (in a browser tab or as an installed app). Because the app stores everything on your device, it can't wake a closed phone.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="border-b border-stone-100 pb-3">
+            <h2 class="text-lg font-bold text-stone-900">Install as an app</h2>
+            <p class="text-xs text-stone-500">Home-screen icon, full-screen window, works offline once installed</p>
+          </div>
+          <div id="installCardBody" class="space-y-3 text-sm text-stone-700"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Weekly Micro-Review -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div class="border-b border-stone-100 pb-3">
+            <h2 class="text-lg font-bold text-stone-900">Weekly Micro-Review</h2>
+            <p class="text-xs text-stone-500">Short end-of-week calibration without guilt or over-planning</p>
+          </div>
+
+          <form id="weeklyReviewForm" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-stone-700 mb-1">What helped this week?</label>
+              <textarea id="revHelped" rows="2" placeholder="Cues, routines, morning focus, supportive habits..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-stone-700 mb-1">What got in the way?</label>
+              <textarea id="revObstacles" rows="2" placeholder="HR escalations, fatigue, travel, friction points..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-stone-700 mb-1">Minimum version for next week</label>
+              <textarea id="revMinimum" rows="2" placeholder="Smallest realistic baseline if a day gets packed..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">
+              <i class="fa-solid fa-check mr-1.5"></i> Save Weekly Review
+            </button>
+          </form>
+
+          <div id="pastReviewsList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1 pt-2 border-t border-stone-100"></div>
+        </div>
+
+        <!-- Backup, Export & Import (JSON + CSV) -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-5">
+          <div class="border-b border-stone-100 pb-3">
+            <h2 class="text-lg font-bold text-stone-900">Backup, Export & Import</h2>
+            <p class="text-xs text-stone-500">All data lives locally in your browser (localStorage). Export anytime.</p>
+          </div>
+
+          <div class="space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500">Export Your Data</h3>
+            <div class="flex flex-wrap gap-2.5">
+              <button id="exportJsonBtn" type="button" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">
+                <i class="fa-solid fa-file-code"></i>
+                <span>Export Full JSON</span>
+              </button>
+              <button id="exportCsvBtn" type="button" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sage-600 text-white hover:bg-sage-700 transition">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Export Habit Logs CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3 pt-3 border-t border-stone-100">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500">Import JSON Backup</h3>
+            <p class="text-xs text-stone-500">
+              Restore or merge from a previously exported JSON backup file.
+            </p>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border border-stone-300 bg-stone-50 hover:bg-stone-100 cursor-pointer transition">
+                <i class="fa-solid fa-upload text-stone-600"></i>
+                <span id="importFileNameLabel">Choose JSON file...</span>
+                <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+              <button id="importJsonConfirmBtn" type="button" disabled class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-700 text-white disabled:opacity-40 hover:bg-amber-800 transition">
+                Restore Backup
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-3 border-t border-stone-100">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500">Reset to Default Starter Habits</h3>
+            <p class="text-xs text-stone-500">
+              Restores starter habits while keeping your option to export first.
+            </p>
+            <div id="resetConfirmBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+              <p class="font-medium">Reset habit definitions to default starter set? Your historical logs will remain unless cleared.</p>
+              <div class="flex gap-2">
+                <button id="confirmResetHabitsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-semibold">Yes, Reset Habits</button>
+                <button id="cancelResetHabitsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-stone-700">Cancel</button>
+              </div>
+            </div>
+            <button id="triggerResetHabitsBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium border border-stone-200 text-stone-700 hover:bg-stone-50 transition">
+              <i class="fa-solid fa-rotate-left mr-1.5"></i> Reset Starter Habits
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- QUICK-LOG / EDIT HABIT MODAL                                          -->
+  <!-- ===================================================================== -->
+  <div id="logModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-950/50 p-4">
+    <div class="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-stone-100 pb-3">
+        <div>
+          <span id="modalCategoryBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sage-100 text-sage-700">Category</span>
+          <h3 id="modalHabitTitle" class="text-lg font-bold text-stone-900 mt-1">Habit Title</h3>
+          <p id="modalHabitCue" class="text-xs text-stone-500">Cue / Stack</p>
+        </div>
+        <button id="closeLogModalBtn" type="button" class="p-2 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="quickLogForm" class="space-y-4">
+        <div id="modalValueFieldWrap">
+          <label id="modalValueLabel" for="modalValueInput" class="block text-xs font-semibold text-stone-700 mb-1">Value</label>
+          <input id="modalValueInput" type="number" step="0.5" min="0" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+          <p id="modalTargetHint" class="text-[11px] text-stone-500 mt-1"></p>
+        </div>
+
+        <div class="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200/80">
+          <div>
+            <span class="text-xs font-semibold text-stone-800 block">Mark Completed for Selected Day</span>
+            <span class="text-[11px] text-stone-500">Counts toward consistency & gentle recovery</span>
+          </div>
+          <input id="modalCompletedCheckbox" type="checkbox" class="w-5 h-5 accent-sage-600 rounded cursor-pointer" />
+        </div>
+
+        <div>
+          <label for="modalTagInput" class="block text-xs font-semibold text-stone-700 mb-1">Focus / Context Tag</label>
+          <input id="modalTagInput" type="text" placeholder="e.g., After Fajr, Chord transitions, Lane control..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+        </div>
+
+        <div>
+          <label for="modalNoteInput" class="block text-xs font-semibold text-stone-700 mb-1">Session Note / Takeaway</label>
+          <textarea id="modalNoteInput" rows="2" placeholder="Optional note for this entry..." class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button id="deleteHabitBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
+            <i class="fa-solid fa-trash-can mr-1"></i> Delete Habit
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="cancelLogModalBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-stone-200 text-stone-700 hover:bg-stone-50">
+              Cancel
+            </button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800">
+              Save Log
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- NEW HABIT CREATION MODAL                                              -->
+  <!-- ===================================================================== -->
+  <div id="newHabitModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-950/50 p-4">
+    <div class="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <h3 class="text-lg font-bold text-stone-900">Create Custom Habit</h3>
+        <button id="closeNewHabitModalBtn" type="button" class="p-2 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="newHabitForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Habit Name</label>
+          <input id="nhTitle" type="text" required placeholder="e.g., Practice Fingerpicking" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Category</label>
+            <select id="nhCategory" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+              <option value="spiritual">Quran & Spirit</option>
+              <option value="skills">Skills</option>
+              <option value="reading">Reading</option>
+              <option value="body">Weight & Body</option>
+              <option value="hr">HR & Career</option>
+              <option value="life">Life & Wealth</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Time Block (Habit Stack)</label>
+            <select id="nhTimeBlock" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+              <option value="morning">Morning</option>
+              <option value="midday">Midday / Commute</option>
+              <option value="evening">Evening / Wind-Down</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Tracking Type</label>
+            <select id="nhType" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+              <option value="binary">Binary (Done / Not Done)</option>
+              <option value="duration">Duration (Minutes)</option>
+              <option value="count">Count (Pages / Ayahs / Meals)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Cadence</label>
+            <select id="nhCadence" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm">
+              <option value="daily">Daily</option>
+              <option value="weekdays">Weekdays (Mon-Fri)</option>
+              <option value="3x_week">3x a Week Target</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Standard Target</label>
+            <input id="nhTarget" type="number" min="1" value="15" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Bare Minimum Target</label>
+            <input id="nhBareMin" type="number" min="1" value="5" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Anchor Cue ("After X, I will...")</label>
+          <input id="nhCue" type="text" placeholder="e.g., After Maghrib prayer" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="cancelNewHabitBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-stone-200 text-stone-700 hover:bg-stone-50">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800">
+            Create Habit
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-stone-200 bg-white mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
+      <span>Cadence Habit Tracker · Local browser storage with JSON & CSV export · works offline when installed</span>
+      <span>Built for steady progress across faith, craft, body, HR & life</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * Cadence Habit & Life Tracker
+     * Self-contained single-file application backed by localStorage.
+     */
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'cadence_habit_tracker_v1';
+
+      // Helper to return YYYY-MM-DD in local time
+      function toLocalDateStr(dateObj = new Date()) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function shiftDateStr(dateStr, deltaDays) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        dt.setDate(dt.getDate() + deltaDays);
+        return toLocalDateStr(dt);
+      }
+
+      function formatReadableDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      // Default starter habits covering all requested modules & dimensions
+      function createDefaultHabits() {
+        return [
+          {
+            id: 'h_quran',
+            title: 'Read Quran',
+            category: 'spiritual',
+            timeBlock: 'morning',
+            type: 'count',
+            unit: 'pages',
+            cadence: 'daily',
+            target: 4,
+            bareMin: 1,
+            cue: 'After Fajr or quiet morning window',
+            icon: 'fa-book-open-reader'
+          },
+          {
+            id: 'h_guitar',
+            title: 'Guitar Practice',
+            category: 'skills',
+            timeBlock: 'evening',
+            type: 'duration',
+            unit: 'mins',
+            cadence: 'daily',
+            target: 25,
+            bareMin: 5,
+            cue: 'After evening tea or wind-down start',
+            icon: 'fa-guitar'
+          },
+          {
+            id: 'h_language',
+            title: 'New Language (Flashcards & Output)',
+            category: 'skills',
+            timeBlock: 'midday',
+            type: 'duration',
+            unit: 'mins',
+            cadence: 'daily',
+            target: 20,
+            bareMin: 5,
+            cue: 'During midday break or commute',
+            icon: 'fa-language'
+          },
+          {
+            id: 'h_skating',
+            title: 'Skating Balance & Drills',
+            category: 'skills',
+            timeBlock: 'evening',
+            type: 'duration',
+            unit: 'mins',
+            cadence: '3x_week',
+            target: 35,
+            bareMin: 10,
+            cue: 'Scheduled outdoor or rink session',
+            icon: 'fa-person-skating'
+          },
+          {
+            id: 'h_driving',
+            title: 'Driving Practice & Road Awareness',
+            category: 'skills',
+            timeBlock: 'midday',
+            type: 'duration',
+            unit: 'mins',
+            cadence: '3x_week',
+            target: 30,
+            bareMin: 10,
+            cue: 'Planned practice route / maneuvers',
+            icon: 'fa-car'
+          },
+          {
+            id: 'h_reading',
+            title: 'Book Reading & Takeaways',
+            category: 'reading',
+            timeBlock: 'evening',
+            type: 'count',
+            unit: 'pages',
+            cadence: 'daily',
+            target: 15,
+            bareMin: 3,
+            cue: 'Before sleep routine',
+            icon: 'fa-book'
+          },
+          {
+            id: 'h_calorie_surplus',
+            title: 'Calorie Surplus & Protein Meals',
+            category: 'body',
+            timeBlock: 'morning',
+            type: 'count',
+            unit: 'meals',
+            cadence: 'daily',
+            target: 4,
+            bareMin: 2,
+            cue: 'High-protein breakfast + structured meals',
+            icon: 'fa-utensils'
+          },
+          {
+            id: 'h_movement',
+            title: 'Mobility, Walk or Commute Buffer',
+            category: 'body',
+            timeBlock: 'midday',
+            type: 'duration',
+            unit: 'mins',
+            cadence: 'daily',
+            target: 20,
+            bareMin: 5,
+            cue: 'After desk block or commute transition',
+            icon: 'fa-person-walking'
+          },
+          {
+            id: 'h_hr_craft',
+            title: 'HR Craft: Interview Prep / SOP / Follow-ups',
+            category: 'hr',
+            timeBlock: 'midday',
+            type: 'binary',
+            unit: 'done',
+            cadence: 'weekdays',
+            target: 1,
+            bareMin: 1,
+            cue: 'Focused 45-min block before afternoon meetings',
+            icon: 'fa-briefcase'
+          },
+          {
+            id: 'h_decompression',
+            title: 'Post-Work Decompression & Digital Cutoff',
+            category: 'hr',
+            timeBlock: 'evening',
+            type: 'binary',
+            unit: 'done',
+            cadence: 'daily',
+            target: 1,
+            bareMin: 1,
+            cue: 'Close work inbox & lower screen brightness',
+            icon: 'fa-moon'
+          },
+          {
+            id: 'h_finance_hygiene',
+            title: 'Financial Hygiene & Gold Allocation Check',
+            category: 'life',
+            timeBlock: 'morning',
+            type: 'binary',
+            unit: 'done',
+            cadence: '3x_week',
+            target: 1,
+            bareMin: 1,
+            cue: 'Review expenses, bills & planned gold buy schedule',
+            icon: 'fa-coins'
+          },
+          {
+            id: 'h_creative_project',
+            title: 'Personal Creative / Side Exploration',
+            category: 'life',
+            timeBlock: 'evening',
+            type: 'duration',
+            unit: 'mins',
+            cadence: '3x_week',
+            target: 20,
+            bareMin: 5,
+            cue: 'Unpressured personal build or hobby time',
+            icon: 'fa-lightbulb'
+          }
+        ];
+      }
+
+      function createInitialState() {
+        const today = toLocalDateStr();
+        return {
+          habits: createDefaultHabits(),
+          // habitLogs[dateStr][habitId] = { completed: bool, value: number, tag: string, note: string, updatedAt: iso }
+          habitLogs: {},
+          // dailyCheckins[dateStr] = { energy: 1|2|3, mood: string, note: string }
+          dailyCheckins: {},
+          quranBookmark: {
+            surah: 'Al-Baqarah',
+            ayah: 1,
+            meta: 'Juz 1 · Page 2'
+          },
+          quranLogs: [
+            {
+              id: 'q_init_1',
+              date: today,
+              unitType: 'pages',
+              amount: 2,
+              tags: ['After Fajr', 'Translation'],
+              note: 'Started with calm pace and reviewed key verses.',
+              bookmarkSnapshot: 'Al-Baqarah · Ayah 1'
+            }
+          ],
+          skillLogs: [
+            {
+              id: 's_init_1',
+              date: today,
+              track: 'Guitar',
+              minutes: 20,
+              focusTag: 'Chord transitions',
+              notes: 'Smooth G to C to D transitions at slow tempo.'
+            }
+          ],
+          readingLogs: [
+            {
+              id: 'r_init_1',
+              date: today,
+              bookTitle: 'The HR Leader’s Playbook',
+              pages: 12,
+              minutes: 20,
+              takeaway: 'Clear onboarding expectations in week one reduce early friction.'
+            }
+          ],
+          weightLogs: [
+            {
+              id: 'w_init_1',
+              date: shiftDateStr(today, -7),
+              weightKg: 60.0,
+              note: 'Baseline check-in'
+            },
+            {
+              id: 'w_init_2',
+              date: today,
+              weightKg: 60.5,
+              note: 'Steady morning check-in'
+            }
+          ],
+          goldLogs: [
+            {
+              id: 'g_init_1',
+              date: today,
+              amount: 500,
+              grams: 2.0,
+              rate: '24K allocation',
+              platform: 'Planned Gold Savings'
+            }
+          ],
+          weeklyReviews: [
+            {
+              id: 'wr_init_1',
+              date: today,
+              helped: 'Pairing morning Quran & breakfast before opening work messages.',
+              obstacles: 'Busy HR interview days squeezed evening practice windows.',
+              minimum: 'Keep 5-minute bare-minimum targets active on heavy workdays.'
+            }
+          ],
+          settings: defaultSettings(),
+          prayerLogs: {},
+          prayerCache: {},
+          quranGoal: null
+        };
+      }
+
+      // Application UI & Data State
+      let state = loadState();
+      let activeDate = toLocalDateStr();
+      let activeTab = 'today';
+      let activeCategory = 'all';
+      let searchQuery = '';
+      let bareMinimumMode = false;
+      let modalHabitId = null;
+      let selectedQuranTags = new Set(['After Fajr']);
+      let pendingImportData = null;
+
+      const QURAN_TAG_OPTIONS = ['After Fajr', 'After Maghrib', 'Before Sleep', 'Translation', 'Tafsir', 'Revision'];
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createInitialState();
+          const parsed = JSON.parse(raw);
+          return mergeState(parsed);
+        } catch (err) {
+          console.error('Failed to load state from localStorage:', err);
+          return createInitialState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Failed to save state to localStorage:', err);
+          showToast('Storage limit reached. Consider exporting a JSON backup.', 'warn');
+        }
+      }
+
+      let toastTimer = null;
+      function showToast(message, type = 'success', ms = 3200) {
+        const banner = document.getElementById('toastBanner');
+        const msgEl = document.getElementById('toastMessage');
+        const iconEl = document.getElementById('toastIcon');
+        if (!banner || !msgEl || !iconEl) return;
+
+        msgEl.textContent = message;
+        iconEl.className = type === 'warn'
+          ? 'fa-solid fa-triangle-exclamation text-amber-300'
+          : 'fa-solid fa-circle-check text-sage-200';
+        banner.classList.remove('hidden');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          banner.classList.add('hidden');
+        }, ms);
+      }
+
+      // Get log for a specific habit on a date
+      function getHabitLog(dateStr, habitId) {
+        return (state.habitLogs[dateStr] && state.habitLogs[dateStr][habitId]) || {
+          completed: false,
+          value: 0,
+          tag: '',
+          note: ''
+        };
+      }
+
+      function setHabitLog(dateStr, habitId, logObj) {
+        if (!state.habitLogs[dateStr]) {
+          state.habitLogs[dateStr] = {};
+        }
+        state.habitLogs[dateStr][habitId] = Object.assign({}, getHabitLog(dateStr, habitId), logObj, {
+          updatedAt: new Date().toISOString()
+        });
+        saveState();
+      }
+
+      function getTargetForHabit(habit) {
+        if (habit.type === 'binary') return 1;
+        return bareMinimumMode ? (habit.bareMin || 1) : (habit.target || 1);
+      }
+
+      // Compute 14-day rolling consistency score across habits
+      function computeRollingConsistency(days = 14) {
+        if (!state.habits.length) return 0;
+        let completedCount = 0;
+        let totalOpportunities = 0;
+
+        for (let i = 0; i < days; i++) {
+          const dStr = shiftDateStr(activeDate, -i);
+          for (const h of state.habits) {
+            totalOpportunities += 1;
+            const log = getHabitLog(dStr, h.id);
+            if (log.completed) completedCount += 1;
+          }
+        }
+        if (totalOpportunities === 0) return 0;
+        return Math.round((completedCount / totalOpportunities) * 100);
+      }
+
+      // Render top KPI summary cards
+      function renderSummaryCards() {
+        const totalHabits = state.habits.length;
+        let doneToday = 0;
+        for (const h of state.habits) {
+          if (getHabitLog(activeDate, h.id).completed) doneToday += 1;
+        }
+        const pct = totalHabits ? Math.round((doneToday / totalHabits) * 100) : 0;
+
+        document.getElementById('statDayPct').textContent = `${pct}%`;
+        document.getElementById('statDayFraction').textContent = `${doneToday}/${totalHabits} habits`;
+        document.getElementById('statDayBar').style.width = `${pct}%`;
+
+        const rollingPct = computeRollingConsistency(14);
+        document.getElementById('statRollingPct').textContent = `${rollingPct}%`;
+
+        const bm = state.quranBookmark || { surah: 'Al-Baqarah', ayah: 1, meta: '' };
+        document.getElementById('statQuranBookmark').textContent = `${bm.surah || 'Surah'} · Ayah ${bm.ayah || 1}`;
+        document.getElementById('statQuranMeta').textContent = bm.meta || 'Bookmark ready';
+
+        if (state.weightLogs && state.weightLogs.length > 0) {
+          const sortedW = [...state.weightLogs].sort((a, b) => b.date.localeCompare(a.date));
+          document.getElementById('statLatestWeight').textContent = `${Number(sortedW[0].weightKg).toFixed(1)} kg`;
+        } else {
+          document.getElementById('statLatestWeight').textContent = '-- kg';
+        }
+
+        const totalGrams = (state.goldLogs || []).reduce((sum, item) => sum + (Number(item.grams) || 0), 0);
+        const totalSpend = (state.goldLogs || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        document.getElementById('statTotalGold').textContent = `${totalGrams.toFixed(3)} g · ${totalSpend.toFixed(2)} total`;
+      }
+
+      // Render daily energy, mood, and note check-in
+      function renderDailyCheckin() {
+        const checkin = state.dailyCheckins[activeDate] || { energy: 2, mood: 'Calm & Focused', note: '' };
+
+        document.querySelectorAll('.energy-btn').forEach((btn) => {
+          const val = Number(btn.dataset.val);
+          const isSelected = val === Number(checkin.energy);
+          btn.className = isSelected
+            ? 'energy-btn flex-1 py-1.5 rounded-lg text-xs font-semibold border border-sage-600 bg-sage-600 text-white transition'
+            : 'energy-btn flex-1 py-1.5 rounded-lg text-xs font-medium border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition';
+        });
+
+        document.getElementById('dayMoodSelect').value = checkin.mood || 'Calm & Focused';
+        document.getElementById('dayReflectionInput').value = checkin.note || '';
+      }
+
+      function saveDailyCheckinPatch(patch) {
+        const current = state.dailyCheckins[activeDate] || { energy: 2, mood: 'Calm & Focused', note: '' };
+        state.dailyCheckins[activeDate] = Object.assign({}, current, patch);
+        saveState();
+      }
+
+      // Render category filter pills
+      function renderCategoryPills() {
+        document.querySelectorAll('.cat-pill').forEach((pill) => {
+          const cat = pill.dataset.cat;
+          const active = cat === activeCategory;
+          pill.className = active
+            ? 'cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-900 text-white transition'
+            : 'cat-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-stone-100 text-stone-600 hover:bg-stone-200 transition';
+        });
+      }
+
+      const TIME_BLOCKS = [
+        { key: 'morning', label: 'Morning Routine', icon: 'fa-sun', subtitle: 'Foundation, faith & first anchors' },
+        { key: 'midday', label: 'Midday / Commute & HR Flow', icon: 'fa-compass', subtitle: 'Focused blocks, movement & practical skills' },
+        { key: 'evening', label: 'Evening & Wind-Down', icon: 'fa-moon', subtitle: 'Craft, reading, decompression & rest' }
+      ];
+
+      const CATEGORY_LABELS = {
+        spiritual: 'Quran & Spirit',
+        skills: 'Skills',
+        reading: 'Reading',
+        body: 'Weight & Body',
+        hr: 'HR & Career',
+        life: 'Life & Wealth'
+      };
+
+      const CADENCE_LABELS = {
+        daily: 'Daily',
+        weekdays: 'Weekdays',
+        '3x_week': '3x / week'
+      };
+
+      // Render Daily Habits grouped by time-of-day
+      function renderDailyHabits() {
+        renderCategoryPills();
+        renderDailyCheckin();
+
+        const container = document.getElementById('timeBlocksContainer');
+        container.innerHTML = '';
+
+        const filtered = state.habits.filter((h) => {
+          const matchCat = activeCategory === 'all' || h.category === activeCategory;
+          const q = searchQuery.trim().toLowerCase();
+          const matchSearch = !q
+            || h.title.toLowerCase().includes(q)
+            || (h.cue && h.cue.toLowerCase().includes(q))
+            || (CATEGORY_LABELS[h.category] && CATEGORY_LABELS[h.category].toLowerCase().includes(q));
+          return matchCat && matchSearch;
+        });
+
+        TIME_BLOCKS.forEach((block) => {
+          const blockHabits = filtered.filter((h) => h.timeBlock === block.key);
+          const section = document.createElement('div');
+          section.className = 'bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-3';
+
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between border-b border-stone-100 pb-3';
+          header.innerHTML = `
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center">
+                <i class="fa-solid ${block.icon} text-sm"></i>
+              </div>
+              <div>
+                <h2 class="text-sm sm:text-base font-bold text-stone-900">${block.label}</h2>
+                <p class="text-xs text-stone-500">${block.subtitle}</p>
+              </div>
+            </div>
+            <span class="text-xs font-medium text-stone-400">${blockHabits.length} shown</span>
+          `;
+          section.appendChild(header);
+
+          if (!blockHabits.length) {
+            const empty = document.createElement('p');
+            empty.className = 'text-xs text-stone-400 py-3 text-center';
+            empty.textContent = 'No habits match the current filter in this time block.';
+            section.appendChild(empty);
+            container.appendChild(section);
+            return;
+          }
+
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-3';
+
+          blockHabits.forEach((habit) => {
+            const log = getHabitLog(activeDate, habit.id);
+            const target = getTargetForHabit(habit);
+            const isDone = Boolean(log.completed);
+
+            const card = document.createElement('div');
+            card.className = isDone
+              ? 'flex items-start justify-between gap-3 p-3.5 rounded-xl border border-sage-200 bg-sage-50/50 transition'
+              : 'flex items-start justify-between gap-3 p-3.5 rounded-xl border border-stone-200 bg-white hover:border-stone-300 transition';
+
+            const targetText = habit.type === 'binary'
+              ? (bareMinimumMode ? 'Bare min: 1 check' : 'Done')
+              : `${bareMinimumMode ? 'Min' : 'Target'}: ${target} ${habit.unit || ''}`;
+
+            card.innerHTML = `
+              <div class="flex items-start gap-3 min-w-0 flex-1">
+                <button
+                  type="button"
+                  data-toggle-habit="${habit.id}"
+                  aria-label="Toggle ${escapeHtml(habit.title)}"
+                  class="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border transition ${
+                    isDone
+                      ? 'bg-sage-600 border-sage-600 text-white'
+                      : 'bg-white border-stone-300 text-transparent hover:border-sage-600'
+                  }"
+                >
+                  <i class="fa-solid fa-check text-xs"></i>
+                </button>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-sm font-semibold ${isDone ? 'line-through text-stone-500' : 'text-stone-900'} truncate">
+                      ${escapeHtml(habit.title)}
+                    </span>
+                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                      ${CATEGORY_LABELS[habit.category] || habit.category}
+                    </span>
+                    ${streakBadgeHtml(habit)}
+                  </div>
+                  <p class="text-xs text-stone-500 mt-0.5 truncate">
+                    <i class="fa-solid fa-link text-[10px] mr-1 text-stone-400"></i>${escapeHtml(habit.cue || 'Flexible cue')}
+                  </p>
+                  <div class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-stone-500">
+                    <span class="font-medium text-stone-700">${escapeHtml(targetText)}</span>
+                    <span>·</span>
+                    <span>${CADENCE_LABELS[habit.cadence] || habit.cadence}</span>
+                    ${log.value ? `<span>· Logged: <strong>${escapeHtml(String(log.value))}</strong> ${escapeHtml(habit.unit || '')}</span>` : ''}
+                    ${log.tag ? `<span class="px-1.5 py-0.2 rounded bg-amber-100/80 text-amber-800">${escapeHtml(log.tag)}</span>` : ''}
+                  </div>
+                  ${log.note ? `<p class="text-[11px] text-stone-600 italic mt-1 line-clamp-1">"${escapeHtml(log.note)}"</p>` : ''}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                data-open-log="${habit.id}"
+                title="Log details or note"
+                class="p-2 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700 shrink-0 transition"
+              >
+                <i class="fa-solid fa-pen text-xs"></i>
+              </button>
+            `;
+
+            grid.appendChild(card);
+          });
+
+          section.appendChild(grid);
+          container.appendChild(section);
+        });
+
+        // Attach quick toggle handlers
+        container.querySelectorAll('[data-toggle-habit]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const hId = btn.dataset.toggleHabit;
+            const habit = state.habits.find((item) => item.id === hId);
+            if (!habit) return;
+            const prev = getHabitLog(activeDate, hId);
+            const nextDone = !prev.completed;
+            const nextVal = nextDone
+              ? (prev.value > 0 ? prev.value : getTargetForHabit(habit))
+              : prev.value;
+            setHabitLog(activeDate, hId, { completed: nextDone, value: nextVal });
+            renderAll();
+            showToast(nextDone ? `Completed "${habit.title}"` : `Unmarked "${habit.title}"`);
+          });
+        });
+
+        // Attach detail modal handlers
+        container.querySelectorAll('[data-open-log]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openHabitLogModal(btn.dataset.openLog);
+          });
+        });
+      }
+
+      // Open Quick-Log Modal
+      function openHabitLogModal(habitId) {
+        const habit = state.habits.find((h) => h.id === habitId);
+        if (!habit) return;
+        modalHabitId = habitId;
+
+        const log = getHabitLog(activeDate, habitId);
+        const target = getTargetForHabit(habit);
+
+        document.getElementById('modalCategoryBadge').textContent = CATEGORY_LABELS[habit.category] || habit.category;
+        document.getElementById('modalHabitTitle').textContent = habit.title;
+        document.getElementById('modalHabitCue').textContent = `${habit.cue || ''} (${formatReadableDate(activeDate)})`;
+        document.getElementById('modalCompletedCheckbox').checked = Boolean(log.completed);
+        document.getElementById('modalTagInput').value = log.tag || '';
+        document.getElementById('modalNoteInput').value = log.note || '';
+
+        const valWrap = document.getElementById('modalValueFieldWrap');
+        if (habit.type === 'binary') {
+          valWrap.classList.add('hidden');
+        } else {
+          valWrap.classList.remove('hidden');
+          document.getElementById('modalValueLabel').textContent = `Logged Amount (${habit.unit || 'units'})`;
+          document.getElementById('modalValueInput').value = log.value || target;
+          document.getElementById('modalTargetHint').textContent =
+            `Standard target: ${habit.target} ${habit.unit || ''} · Bare minimum: ${habit.bareMin} ${habit.unit || ''}`;
+        }
+
+        const modal = document.getElementById('logModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeHabitLogModal() {
+        modalHabitId = null;
+        const modal = document.getElementById('logModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      // Render Quran Module
+      function renderQuranModule() {
+        const bm = state.quranBookmark || { surah: 'Al-Baqarah', ayah: 1, meta: '' };
+        document.getElementById('quranBookmarkSurah').value = bm.surah || '';
+        document.getElementById('quranBookmarkAyah').value = bm.ayah || 1;
+        document.getElementById('quranBookmarkMeta').value = bm.meta || '';
+        document.getElementById('quranLogDate').value = activeDate;
+
+        // Render context tags
+        const tagsWrap = document.getElementById('quranContextTags');
+        tagsWrap.innerHTML = '';
+        QURAN_TAG_OPTIONS.forEach((tag) => {
+          const active = selectedQuranTags.has(tag);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = active
+            ? 'px-3 py-1 rounded-full text-xs font-semibold bg-sage-600 text-white transition'
+            : 'px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-600 hover:bg-stone-200 transition';
+          btn.textContent = tag;
+          btn.addEventListener('click', () => {
+            if (selectedQuranTags.has(tag)) selectedQuranTags.delete(tag);
+            else selectedQuranTags.add(tag);
+            renderQuranModule();
+          });
+          tagsWrap.appendChild(btn);
+        });
+
+        const logs = state.quranLogs || [];
+        document.getElementById('quran30dCount').textContent = String(logs.length);
+
+        const active14dSet = new Set();
+        for (let i = 0; i < 14; i++) {
+          const dStr = shiftDateStr(activeDate, -i);
+          if (logs.some((l) => l.date === dStr)) active14dSet.add(dStr);
+        }
+        document.getElementById('quran14dDays').textContent = `${active14dSet.size} / 14`;
+
+        const listEl = document.getElementById('quranLogsList');
+        listEl.innerHTML = '';
+        if (!logs.length) {
+          listEl.innerHTML = '<p class="text-xs text-stone-400">No Quran sessions logged yet.</p>';
+          return;
+        }
+
+        [...logs].reverse().forEach((item) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1.5';
+          const tagBadges = (item.tags || [])
+            .map((t) => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-sage-100 text-sage-700 font-medium">${escapeHtml(t)}</span>`)
+            .join('');
+          card.innerHTML = `
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-stone-900">${escapeHtml(String(item.amount))} ${escapeHtml(item.unitType)}</span>
+              <span class="text-stone-400">${escapeHtml(item.date)}</span>
+            </div>
+            ${item.bookmarkSnapshot ? `<p class="text-[11px] text-amber-800 font-medium"><i class="fa-solid fa-bookmark mr-1"></i>${escapeHtml(item.bookmarkSnapshot)}</p>` : ''}
+            ${tagBadges ? `<div class="flex flex-wrap gap-1">${tagBadges}</div>` : ''}
+            ${item.note ? `<p class="text-xs text-stone-600">${escapeHtml(item.note)}</p>` : ''}
+          `;
+          listEl.appendChild(card);
+        });
+      }
+
+      // Render Skills & Reading Module
+      function renderSkillsAndReading() {
+        document.getElementById('skillDate').value = activeDate;
+        document.getElementById('readingDate').value = activeDate;
+
+        const skillLogs = state.skillLogs || [];
+        const tracks = ['Guitar', 'Languages', 'Skating', 'Driving'];
+        const chipsEl = document.getElementById('skillSummaryChips');
+        chipsEl.innerHTML = '';
+
+        tracks.forEach((tr) => {
+          const totalMins = skillLogs
+            .filter((s) => s.track === tr)
+            .reduce((sum, s) => sum + (Number(s.minutes) || 0), 0);
+          const chip = document.createElement('div');
+          chip.className = 'p-2.5 rounded-xl bg-stone-50 border border-stone-200/80';
+          chip.innerHTML = `
+            <span class="text-[11px] text-stone-500 block">${escapeHtml(tr)}</span>
+            <span class="text-sm font-bold text-stone-900">${totalMins} mins</span>
+          `;
+          chipsEl.appendChild(chip);
+        });
+
+        const skillListEl = document.getElementById('skillLogsList');
+        skillListEl.innerHTML = '';
+        if (!skillLogs.length) {
+          skillListEl.innerHTML = '<p class="text-xs text-stone-400">No practice sessions logged yet.</p>';
+        } else {
+          [...skillLogs].reverse().forEach((s) => {
+            const row = document.createElement('div');
+            row.className = 'p-2.5 rounded-xl border border-stone-200/80 bg-stone-50/50 text-xs flex items-start justify-between gap-2';
+            row.innerHTML = `
+              <div>
+                <span class="font-bold text-stone-900">${escapeHtml(s.track)}</span>
+                <span class="text-sage-700 font-semibold ml-1.5">${escapeHtml(String(s.minutes))} mins</span>
+                ${s.focusTag ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-stone-200/70 text-stone-700 text-[10px]">${escapeHtml(s.focusTag)}</span>` : ''}
+                ${s.notes ? `<p class="text-stone-600 mt-1">${escapeHtml(s.notes)}</p>` : ''}
+              </div>
+              <span class="text-[11px] text-stone-400 shrink-0">${escapeHtml(s.date)}</span>
+            `;
+            skillListEl.appendChild(row);
+          });
+        }
+
+        const readingLogs = state.readingLogs || [];
+        const readListEl = document.getElementById('readingLogsList');
+        readListEl.innerHTML = '';
+        if (!readingLogs.length) {
+          readListEl.innerHTML = '<p class="text-xs text-stone-400">No reading entries yet.</p>';
+        } else {
+          [...readingLogs].reverse().forEach((r) => {
+            const card = document.createElement('div');
+            card.className = 'p-3 rounded-xl border border-stone-200 bg-stone-50/60 space-y-1 text-xs';
+            card.innerHTML = `
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-stone-900">${escapeHtml(r.bookTitle)}</span>
+                <span class="text-[11px] text-stone-400">${escapeHtml(r.date)}</span>
+              </div>
+              <div class="text-[11px] text-stone-600 font-medium">
+                ${r.pages ? `${escapeHtml(String(r.pages))} pages` : ''}
+                ${r.pages && r.minutes ? ' · ' : ''}
+                ${r.minutes ? `${escapeHtml(String(r.minutes))} mins` : ''}
+              </div>
+              ${r.takeaway ? `<p class="text-stone-700 pt-1">"${escapeHtml(r.takeaway)}"</p>` : ''}
+            `;
+            readListEl.appendChild(card);
+          });
+        }
+      }
+
+      // Render Weight & Gold Module
+      function renderBodyAndWealth() {
+        document.getElementById('weightDate').value = activeDate;
+        document.getElementById('goldDate').value = activeDate;
+
+        const wLogs = [...(state.weightLogs || [])].sort((a, b) => a.date.localeCompare(b.date));
+        const deltaBox = document.getElementById('weightDeltaSummary');
+        if (wLogs.length >= 2) {
+          const first = Number(wLogs[0].weightKg);
+          const latest = Number(wLogs[wLogs.length - 1].weightKg);
+          const diff = (latest - first).toFixed(1);
+          const sign = diff > 0 ? '+' : '';
+          deltaBox.innerHTML = `
+            Baseline: <strong>${first.toFixed(1)} kg</strong> → Latest: <strong>${latest.toFixed(1)} kg</strong>
+            (<span class="font-bold text-sage-700">${sign}${diff} kg</span> across ${wLogs.length} check-ins)
+          `;
+        } else if (wLogs.length === 1) {
+          deltaBox.innerHTML = `Current baseline: <strong>${Number(wLogs[0].weightKg).toFixed(1)} kg</strong>. Add another check-in to track delta.`;
+        } else {
+          deltaBox.textContent = 'Log at least two check-ins to see your overall progression.';
+        }
+
+        const wList = document.getElementById('weightLogsList');
+        wList.innerHTML = '';
+        [...wLogs].reverse().forEach((w) => {
+          const el = document.createElement('div');
+          el.className = 'flex items-center justify-between p-2.5 rounded-xl border border-stone-200/80 bg-stone-50/50 text-xs';
+          el.innerHTML = `
+            <div>
+              <span class="font-bold text-stone-900">${Number(w.weightKg).toFixed(1)} kg</span>
+              ${w.note ? `<span class="text-stone-500 ml-2">${escapeHtml(w.note)}</span>` : ''}
+            </div>
+            <span class="text-[11px] text-stone-400">${escapeHtml(w.date)}</span>
+          `;
+          wList.appendChild(el);
+        });
+
+        const gLogs = state.goldLogs || [];
+        const totalGrams = gLogs.reduce((s, g) => s + (Number(g.grams) || 0), 0);
+        const totalAmount = gLogs.reduce((s, g) => s + (Number(g.amount) || 0), 0);
+        document.getElementById('goldTotalGrams').textContent = `${totalGrams.toFixed(3)} g`;
+        document.getElementById('goldTotalSpend').textContent = `${totalAmount.toFixed(2)}`;
+
+        const gList = document.getElementById('goldLogsList');
+        gList.innerHTML = '';
+        if (!gLogs.length) {
+          gList.innerHTML = '<p class="text-xs text-stone-400">No gold allocations recorded yet.</p>';
+        } else {
+          [...gLogs].reverse().forEach((g) => {
+            const el = document.createElement('div');
+            el.className = 'p-2.5 rounded-xl border border-amber-200/70 bg-amber-50/40 text-xs space-y-0.5';
+            el.innerHTML = `
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-stone-900">${Number(g.grams).toFixed(3)} g · ${Number(g.amount).toFixed(2)}</span>
+                <span class="text-[11px] text-stone-400">${escapeHtml(g.date)}</span>
+              </div>
+              <div class="text-[11px] text-stone-600">
+                ${g.platform ? escapeHtml(g.platform) : ''}
+                ${g.rate ? ` · ${escapeHtml(g.rate)}` : ''}
+              </div>
+            `;
+            gList.appendChild(el);
+          });
+        }
+      }
+
+      // Render Weekly Review & Past Reviews
+      function renderWeeklyReview() {
+        const listEl = document.getElementById('pastReviewsList');
+        listEl.innerHTML = '';
+        const reviews = state.weeklyReviews || [];
+        if (!reviews.length) {
+          listEl.innerHTML = '<p class="text-xs text-stone-400">No weekly reviews saved yet.</p>';
+          return;
+        }
+        [...reviews].reverse().forEach((rev) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-xl border border-stone-200 bg-stone-50/70 text-xs space-y-1';
+          card.innerHTML = `
+            <div class="font-bold text-stone-800">Week of ${escapeHtml(rev.date)}</div>
+            ${rev.helped ? `<p><span class="font-semibold text-sage-700">Helped:</span> ${escapeHtml(rev.helped)}</p>` : ''}
+            ${rev.obstacles ? `<p><span class="font-semibold text-amber-800">Obstacles:</span> ${escapeHtml(rev.obstacles)}</p>` : ''}
+            ${rev.minimum ? `<p><span class="font-semibold text-stone-700">Minimum next week:</span> ${escapeHtml(rev.minimum)}</p>` : ''}
+          `;
+          listEl.appendChild(card);
+        });
+      }
+
+      // Switch tabs cleanly
+      function setActiveTab(tabName) {
+        activeTab = tabName;
+        document.querySelectorAll('.tab-panel').forEach((panel) => {
+          panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+        });
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const isCurrent = btn.dataset.tab === tabName;
+          btn.className = isCurrent
+            ? 'nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-900 text-white transition'
+            : 'nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 transition';
+        });
+      }
+
+      // Update Bare Minimum toggle button appearance
+      function renderBareMinButton() {
+        const btn = document.getElementById('bareMinToggleBtn');
+        const label = document.getElementById('bareMinLabel');
+        if (bareMinimumMode) {
+          btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-amber-300 bg-amber-100 text-amber-900 transition shadow-xs';
+          label.textContent = 'Bare Minimum ON';
+        } else {
+          btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 transition shadow-xs';
+          label.textContent = 'Standard Mode';
+        }
+      }
+
+      function renderAll() {
+        document.getElementById('activeDateInput').value = activeDate;
+        renderBareMinButton();
+        renderSummaryCards();
+        renderDailyHabits();
+        renderQuranModule();
+        renderSkillsAndReading();
+        renderBodyAndWealth();
+        renderWeeklyReview();
+        renderMood();
+        renderPrayerWidgets();
+        renderQuranGoal();
+        renderHeatmap();
+        renderSettingsPanel();
+      }
+
+      // Export JSON
+      function exportJson() {
+        try {
+          const payload = {
+            exportedAt: new Date().toISOString(),
+            app: 'Cadence Habit & Life Tracker',
+            data: state
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `cadence-backup-${activeDate}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Exported JSON backup.');
+        } catch (err) {
+          console.error('Export JSON error:', err);
+          showToast('Could not export JSON.', 'warn');
+        }
+      }
+
+      // Export Habit Logs CSV
+      function exportCsv() {
+        try {
+          const rows = [['Date', 'Habit ID', 'Habit Title', 'Category', 'Completed', 'Value', 'Unit', 'Tag', 'Note']];
+          const habitMap = new Map(state.habits.map((h) => [h.id, h]));
+
+          Object.keys(state.habitLogs || {}).sort().forEach((dStr) => {
+            const dayObj = state.habitLogs[dStr] || {};
+            Object.keys(dayObj).forEach((hId) => {
+              const entry = dayObj[hId];
+              const h = habitMap.get(hId) || { title: hId, category: '', unit: '' };
+              rows.push([
+                dStr,
+                hId,
+                h.title,
+                h.category,
+                entry.completed ? 'true' : 'false',
+                entry.value ?? '',
+                h.unit || '',
+                entry.tag || '',
+                entry.note || ''
+              ]);
+            });
+          });
+
+          const csvContent = rows
+            .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+            .join('\n');
+
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `cadence-habit-logs-${activeDate}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Exported habit logs as CSV.');
+        } catch (err) {
+          console.error('Export CSV error:', err);
+          showToast('Could not export CSV.', 'warn');
+        }
+      }
+
+      // Bind all UI event listeners
+      function bindEvents() {
+        document.getElementById('toastCloseBtn').addEventListener('click', () => {
+          document.getElementById('toastBanner').classList.add('hidden');
+        });
+
+        // Date controls
+        document.getElementById('prevDayBtn').addEventListener('click', () => {
+          activeDate = shiftDateStr(activeDate, -1);
+          renderAll();
+        });
+        document.getElementById('nextDayBtn').addEventListener('click', () => {
+          activeDate = shiftDateStr(activeDate, 1);
+          renderAll();
+        });
+        document.getElementById('todayBtn').addEventListener('click', () => {
+          activeDate = toLocalDateStr();
+          renderAll();
+        });
+        document.getElementById('activeDateInput').addEventListener('change', (e) => {
+          if (e.target.value) {
+            activeDate = e.target.value;
+            renderAll();
+          }
+        });
+
+        // Bare Minimum Mode toggle
+        document.getElementById('bareMinToggleBtn').addEventListener('click', () => {
+          bareMinimumMode = !bareMinimumMode;
+          renderAll();
+          showToast(bareMinimumMode ? 'Bare Minimum targets active for low-energy days.' : 'Standard targets active.');
+        });
+
+        // Main Navigation Tabs
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+        });
+
+        // Category pills & search
+        document.querySelectorAll('.cat-pill').forEach((pill) => {
+          pill.addEventListener('click', () => {
+            activeCategory = pill.dataset.cat;
+            renderDailyHabits();
+          });
+        });
+        document.getElementById('habitSearchInput').addEventListener('input', (e) => {
+          searchQuery = e.target.value;
+          renderDailyHabits();
+        });
+
+        // Energy, mood, daily note
+        document.querySelectorAll('.energy-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            saveDailyCheckinPatch({ energy: Number(btn.dataset.val) });
+            renderDailyCheckin();
+          });
+        });
+        document.getElementById('dayMoodSelect').addEventListener('change', (e) => {
+          saveDailyCheckinPatch({ mood: e.target.value });
+        });
+        document.getElementById('dayReflectionInput').addEventListener('change', (e) => {
+          saveDailyCheckinPatch({ note: e.target.value });
+          showToast('Daily note saved.');
+        });
+
+        // Quick-Log Modal
+        document.getElementById('closeLogModalBtn').addEventListener('click', closeHabitLogModal);
+        document.getElementById('cancelLogModalBtn').addEventListener('click', closeHabitLogModal);
+
+        document.getElementById('quickLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (!modalHabitId) return;
+          const habit = state.habits.find((h) => h.id === modalHabitId);
+          if (!habit) return;
+
+          const completed = document.getElementById('modalCompletedCheckbox').checked;
+          const valInput = Number(document.getElementById('modalValueInput').value) || 0;
+          const tag = document.getElementById('modalTagInput').value.trim();
+          const note = document.getElementById('modalNoteInput').value.trim();
+
+          setHabitLog(activeDate, modalHabitId, {
+            completed,
+            value: habit.type === 'binary' ? (completed ? 1 : 0) : valInput,
+            tag,
+            note
+          });
+          closeHabitLogModal();
+          renderAll();
+          showToast('Habit log updated.');
+        });
+
+        document.getElementById('deleteHabitBtn').addEventListener('click', () => {
+          if (!modalHabitId) return;
+          state.habits = state.habits.filter((h) => h.id !== modalHabitId);
+          saveState();
+          closeHabitLogModal();
+          renderAll();
+          showToast('Habit removed.');
+        });
+
+        // New Habit Modal
+        document.getElementById('openNewHabitBtn').addEventListener('click', () => {
+          const m = document.getElementById('newHabitModal');
+          m.classList.remove('hidden');
+          m.classList.add('flex');
+        });
+        document.getElementById('closeNewHabitModalBtn').addEventListener('click', () => {
+          const m = document.getElementById('newHabitModal');
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        });
+        document.getElementById('cancelNewHabitBtn').addEventListener('click', () => {
+          const m = document.getElementById('newHabitModal');
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        });
+
+        document.getElementById('newHabitForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const title = document.getElementById('nhTitle').value.trim();
+          if (!title) return;
+          const type = document.getElementById('nhType').value;
+          const unit = type === 'duration' ? 'mins' : type === 'count' ? 'units' : 'done';
+          const newHabit = {
+            id: `h_${Date.now()}`,
+            title,
+            category: document.getElementById('nhCategory').value,
+            timeBlock: document.getElementById('nhTimeBlock').value,
+            type,
+            unit,
+            cadence: document.getElementById('nhCadence').value,
+            target: Number(document.getElementById('nhTarget').value) || 1,
+            bareMin: Number(document.getElementById('nhBareMin').value) || 1,
+            cue: document.getElementById('nhCue').value.trim() || 'Flexible anchor',
+            icon: 'fa-circle-dot'
+          };
+          state.habits.push(newHabit);
+          saveState();
+          e.target.reset();
+          const m = document.getElementById('newHabitModal');
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+          renderAll();
+          showToast(`Created "${title}".`);
+        });
+
+        // Quran Bookmark & Log
+        document.getElementById('saveQuranBookmarkBtn').addEventListener('click', () => {
+          state.quranBookmark = {
+            surah: document.getElementById('quranBookmarkSurah').value.trim() || 'Al-Baqarah',
+            ayah: Number(document.getElementById('quranBookmarkAyah').value) || 1,
+            meta: document.getElementById('quranBookmarkMeta').value.trim()
+          };
+          saveState();
+          renderAll();
+          showToast('Quran bookmark saved.');
+        });
+
+        document.getElementById('quranLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const amount = Number(document.getElementById('quranAmount').value);
+          if (!amount || amount <= 0) return;
+          const unitType = document.getElementById('quranUnitType').value;
+          const date = document.getElementById('quranLogDate').value || activeDate;
+          const nextSurah = document.getElementById('quranNextSurah').value.trim();
+          const nextAyah = Number(document.getElementById('quranNextAyah').value);
+          const note = document.getElementById('quranReflectionNote').value.trim();
+
+          if (nextSurah) state.quranBookmark.surah = nextSurah;
+          if (nextAyah && nextAyah > 0) state.quranBookmark.ayah = nextAyah;
+
+          const snapshot = `${state.quranBookmark.surah} · Ayah ${state.quranBookmark.ayah}`;
+          state.quranLogs.push({
+            id: `q_${Date.now()}`,
+            date,
+            unitType,
+            amount,
+            tags: Array.from(selectedQuranTags),
+            note,
+            bookmarkSnapshot: snapshot
+          });
+
+          // Also mark daily Quran habit completed if present
+          const qHabit = state.habits.find((h) => h.id === 'h_quran');
+          if (qHabit) {
+            const prev = getHabitLog(date, qHabit.id);
+            setHabitLog(date, qHabit.id, {
+              completed: true,
+              value: (Number(prev.value) || 0) + (unitType === 'pages' ? amount : prev.value || 1),
+              tag: Array.from(selectedQuranTags)[0] || prev.tag || ''
+            });
+          }
+
+          saveState();
+          document.getElementById('quranAmount').value = '';
+          document.getElementById('quranNextSurah').value = '';
+          document.getElementById('quranNextAyah').value = '';
+          document.getElementById('quranReflectionNote').value = '';
+          renderAll();
+          showToast('Quran session logged.');
+        });
+
+        // Skill Practice Form
+        document.getElementById('skillLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const track = document.getElementById('skillTrackSelect').value;
+          const minutes = Number(document.getElementById('skillMinutes').value);
+          const date = document.getElementById('skillDate').value || activeDate;
+          const focusTag = document.getElementById('skillFocusTag').value.trim();
+          const notes = document.getElementById('skillNotes').value.trim();
+          if (!minutes || minutes <= 0) return;
+
+          state.skillLogs.push({
+            id: `s_${Date.now()}`,
+            date,
+            track,
+            minutes,
+            focusTag,
+            notes
+          });
+          saveState();
+          document.getElementById('skillMinutes').value = '';
+          document.getElementById('skillFocusTag').value = '';
+          document.getElementById('skillNotes').value = '';
+          renderAll();
+          showToast(`Logged ${minutes} mins of ${track}.`);
+        });
+
+        // Reading Log Form
+        document.getElementById('readingLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const bookTitle = document.getElementById('readingBookTitle').value.trim();
+          if (!bookTitle) return;
+          const date = document.getElementById('readingDate').value || activeDate;
+          const pages = Number(document.getElementById('readingPages').value) || 0;
+          const minutes = Number(document.getElementById('readingMinutes').value) || 0;
+          const takeaway = document.getElementById('readingTakeaway').value.trim();
+
+          state.readingLogs.push({
+            id: `r_${Date.now()}`,
+            date,
+            bookTitle,
+            pages,
+            minutes,
+            takeaway
+          });
+          saveState();
+          document.getElementById('readingPages').value = '';
+          document.getElementById('readingMinutes').value = '';
+          document.getElementById('readingTakeaway').value = '';
+          renderAll();
+          showToast(`Saved reading entry for "${bookTitle}".`);
+        });
+
+        // Weight Check-In Form
+        document.getElementById('weightLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const weightKg = Number(document.getElementById('weightKg').value);
+          if (!weightKg || weightKg <= 0) return;
+          const date = document.getElementById('weightDate').value || activeDate;
+          const note = document.getElementById('weightNote').value.trim();
+
+          state.weightLogs.push({
+            id: `w_${Date.now()}`,
+            date,
+            weightKg,
+            note
+          });
+          saveState();
+          document.getElementById('weightKg').value = '';
+          document.getElementById('weightNote').value = '';
+          renderAll();
+          showToast(`Recorded ${weightKg.toFixed(1)} kg check-in.`);
+        });
+
+        // Gold Allocation Form
+        document.getElementById('goldLogForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const amount = Number(document.getElementById('goldAmount').value) || 0;
+          const grams = Number(document.getElementById('goldGrams').value) || 0;
+          const date = document.getElementById('goldDate').value || activeDate;
+          const rate = document.getElementById('goldRate').value.trim();
+          const platform = document.getElementById('goldPlatform').value.trim();
+
+          state.goldLogs.push({
+            id: `g_${Date.now()}`,
+            date,
+            amount,
+            grams,
+            rate,
+            platform
+          });
+          saveState();
+          document.getElementById('goldAmount').value = '';
+          document.getElementById('goldGrams').value = '';
+          document.getElementById('goldRate').value = '';
+          document.getElementById('goldPlatform').value = '';
+          renderAll();
+          showToast('Gold allocation recorded.');
+        });
+
+        // Weekly Micro-Review Form
+        document.getElementById('weeklyReviewForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const helped = document.getElementById('revHelped').value.trim();
+          const obstacles = document.getElementById('revObstacles').value.trim();
+          const minimum = document.getElementById('revMinimum').value.trim();
+          if (!helped && !obstacles && !minimum) return;
+
+          state.weeklyReviews.push({
+            id: `wr_${Date.now()}`,
+            date: activeDate,
+            helped,
+            obstacles,
+            minimum
+          });
+          saveState();
+          e.target.reset();
+          renderWeeklyReview();
+          showToast('Weekly micro-review saved.');
+        });
+
+        // Export & Import buttons
+        document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+        document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+
+        document.getElementById('importJsonInput').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          document.getElementById('importFileNameLabel').textContent = file.name;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(String(ev.target.result));
+              pendingImportData = parsed.data ? parsed.data : parsed;
+              document.getElementById('importJsonConfirmBtn').disabled = false;
+              showToast('Backup file parsed. Click "Restore Backup" to apply.');
+            } catch (err) {
+              console.error('JSON parse error:', err);
+              pendingImportData = null;
+              document.getElementById('importJsonConfirmBtn').disabled = true;
+              showToast('Invalid JSON file.', 'warn');
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        document.getElementById('importJsonConfirmBtn').addEventListener('click', () => {
+          if (!pendingImportData) return;
+          state = mergeState(pendingImportData);
+          saveState();
+          pendingImportData = null;
+          document.getElementById('importJsonConfirmBtn').disabled = true;
+          document.getElementById('importFileNameLabel').textContent = 'Choose JSON file...';
+          renderAll();
+          showToast('Backup restored into localStorage.');
+        });
+
+        // Reset starter habits inline confirmation
+        document.getElementById('triggerResetHabitsBtn').addEventListener('click', () => {
+          document.getElementById('resetConfirmBox').classList.remove('hidden');
+        });
+        document.getElementById('cancelResetHabitsBtn').addEventListener('click', () => {
+          document.getElementById('resetConfirmBox').classList.add('hidden');
+        });
+        document.getElementById('confirmResetHabitsBtn').addEventListener('click', () => {
+          state.habits = createDefaultHabits();
+          saveState();
+          document.getElementById('resetConfirmBox').classList.add('hidden');
+          renderAll();
+          showToast('Starter habits restored.');
+        });
+      }
+
+      // =====================================================================
+      // v2 ADDITIONS
+      // Dark mode · streaks · heatmap · mood · prayers · Quran goal planner
+      // reminders · installable app
+      // =====================================================================
+
+      const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+      const MOODS = [
+        { v: 1, e: '😞', l: 'Rough' },
+        { v: 2, e: '😕', l: 'Low' },
+        { v: 3, e: '😐', l: 'Okay' },
+        { v: 4, e: '🙂', l: 'Good' },
+        { v: 5, e: '😄', l: 'Great' }
+      ];
+      const QURAN_TOTAL_PAGES = 604; // standard Madani mushaf
+
+      let heatmapHabit = 'all';
+      let goalDraftDays = 30;
+      let goalResetArmed = false;
+      let deferredInstallPrompt = null;
+      const prayerInflight = {};
+      const prayerFailed = {};
+
+      // ---------- small helpers ----------
+      function nowHM() {
+        const n = new Date();
+        return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+      }
+      function hmToMin(hm) {
+        const parts = String(hm || '').split(':').map(Number);
+        return (parts[0] || 0) * 60 + (parts[1] || 0);
+      }
+      function fmt12(hm) {
+        if (!hm) return '--:--';
+        const [h, m] = hm.split(':').map(Number);
+        return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+      }
+      function humanMins(total) {
+        const h = Math.floor(total / 60);
+        const m = total % 60;
+        return h ? `${h}h ${m}m` : `${m}m`;
+      }
+      function daysBetween(a, b) {
+        const [y1, m1, d1] = a.split('-').map(Number);
+        const [y2, m2, d2] = b.split('-').map(Number);
+        return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
+      }
+      function mondayOf(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+        return toLocalDateStr(dt);
+      }
+      function isWeekendStr(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const wd = new Date(y, m - 1, d).getDay();
+        return wd === 0 || wd === 6;
+      }
+      function shortDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      }
+      function dayCompletionPct(dateStr) {
+        if (!state.habits.length) return 0;
+        let done = 0;
+        state.habits.forEach((h) => { if (getHabitLog(dateStr, h.id).completed) done += 1; });
+        return done / state.habits.length;
+      }
+
+      // ---------- settings & state merge ----------
+      function defaultSettings() {
+        return {
+          theme: null, // null = follow the device, otherwise 'light' | 'dark'
+          prayer: { city: 'Sharjah', country: 'United Arab Emirates', method: 16 },
+          reminders: {
+            nudgeOn: false,
+            nudgeTime: '20:30',
+            prayerOn: false,
+            prayerLead: 5,
+            habitTimes: {},
+            fired: {}
+          }
+        };
+      }
+
+      function mergeState(parsed) {
+        const merged = Object.assign(createInitialState(), parsed || {});
+        const ds = defaultSettings();
+        const ps = (parsed && parsed.settings) || {};
+        merged.settings = Object.assign(ds, ps, {
+          prayer: Object.assign(ds.prayer, ps.prayer || {}),
+          reminders: Object.assign(ds.reminders, ps.reminders || {})
+        });
+        ['prayerLogs', 'prayerCache', 'dailyCheckins'].forEach((k) => {
+          if (!merged[k] || typeof merged[k] !== 'object') merged[k] = {};
+        });
+        return merged;
+      }
+
+      // ---------- dark mode ----------
+      function isDarkNow() {
+        const t = state.settings.theme;
+        if (t === 'dark') return true;
+        if (t === 'light') return false;
+        return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      }
+      function applyTheme() {
+        const dark = isDarkNow();
+        document.documentElement.classList.toggle('dark', dark);
+        const icon = document.getElementById('themeIcon');
+        if (icon) icon.className = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#161412' : '#3b6e52');
+      }
+
+      // ---------- streaks ----------
+      // Gentle streaks: one missed day is forgiven, two in a row ends the run.
+      // "3x / week" habits count consecutive weeks with at least 3 completions.
+      function computeStreak(habit) {
+        const today = toLocalDateStr();
+        const done = (d) => Boolean(getHabitLog(d, habit.id).completed);
+
+        if (habit.cadence === '3x_week') {
+          let count = 0;
+          let wk = mondayOf(today);
+          for (let i = 0; i < 60; i++) {
+            let c = 0;
+            for (let k = 0; k < 7; k++) { if (done(shiftDateStr(wk, k))) c++; }
+            if (c >= 3) count++;
+            else if (i > 0) break; // the current week is still in progress
+            wk = shiftDateStr(wk, -7);
+          }
+          return { count, unit: count === 1 ? 'week' : 'weeks' };
+        }
+
+        let d = done(today) ? today : shiftDateStr(today, -1);
+        let count = 0;
+        let misses = 0;
+        for (let i = 0; i < 400; i++) {
+          if (habit.cadence === 'weekdays' && isWeekendStr(d)) { d = shiftDateStr(d, -1); continue; }
+          if (done(d)) { count++; misses = 0; }
+          else { misses++; if (misses >= 2) break; }
+          d = shiftDateStr(d, -1);
+        }
+        return { count, unit: count === 1 ? 'day' : 'days' };
+      }
+
+      function streakBadgeHtml(habit) {
+        const s = computeStreak(habit);
+        if (s.count < 2) return '';
+        return `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800" title="Gentle streak: one missed day is forgiven">🔥 ${s.count} ${s.unit}</span>`;
+      }
+
+      // ---------- heatmap ----------
+      function renderHeatmap() {
+        const grid = document.getElementById('heatmapGrid');
+        const sel = document.getElementById('heatmapHabitSelect');
+        if (!grid || !sel) return;
+
+        const sig = state.habits.map((h) => h.id + h.title).join('|');
+        if (sel.dataset.sig !== sig) {
+          sel.innerHTML = '<option value="all">All habits combined</option>'
+            + state.habits.map((h) => `<option value="${escapeHtml(h.id)}">${escapeHtml(h.title)}</option>`).join('');
+          sel.dataset.sig = sig;
+        }
+        if (heatmapHabit !== 'all' && !state.habits.some((h) => h.id === heatmapHabit)) heatmapHabit = 'all';
+        sel.value = heatmapHabit;
+
+        const today = toLocalDateStr();
+        const WEEKS = 52;
+        const start = shiftDateStr(mondayOf(today), -(WEEKS - 1) * 7);
+        const total = state.habits.length;
+        let activeDays = 0;
+        let html = '';
+        let prevMonth = -1;
+
+        for (let w = 0; w < WEEKS; w++) {
+          const weekStart = shiftDateStr(start, w * 7);
+          const [wy, wm, wd] = weekStart.split('-').map(Number);
+          const monthIdx = new Date(wy, wm - 1, wd).getMonth();
+          const label = monthIdx !== prevMonth
+            ? new Date(wy, wm - 1, wd).toLocaleDateString(undefined, { month: 'short' })
+            : '';
+          prevMonth = monthIdx;
+
+          html += '<div style="display:flex;flex-direction:column;gap:3px;">';
+          html += `<div class="text-[9px] text-stone-400" style="height:12px;line-height:12px;white-space:nowrap;">${label}</div>`;
+          for (let d = 0; d < 7; d++) {
+            const date = shiftDateStr(weekStart, d);
+            if (date > today) { html += '<span class="hm-cell hm-future"></span>'; continue; }
+            let lvl = 0;
+            let txt = 'No activity';
+            if (heatmapHabit === 'all') {
+              let done = 0;
+              state.habits.forEach((h) => { if (getHabitLog(date, h.id).completed) done++; });
+              const pct = total ? done / total : 0;
+              lvl = done === 0 ? 0 : pct < 0.25 ? 1 : pct < 0.5 ? 2 : pct < 0.75 ? 3 : 4;
+              txt = `${done}/${total} habits`;
+            } else {
+              const l = getHabitLog(date, heatmapHabit);
+              lvl = l.completed ? 4 : (l.value > 0 ? 2 : 0);
+              txt = l.completed ? 'Done' : (l.value > 0 ? 'Partial' : 'Not done');
+            }
+            if (lvl > 0) activeDays++;
+            html += `<button type="button" data-hm-date="${date}" title="${escapeHtml(shortDate(date) + ' · ' + txt)}" aria-label="${escapeHtml(shortDate(date) + ' · ' + txt)}" class="hm-cell hm${lvl}${date === activeDate ? ' is-active' : ''}"></button>`;
+          }
+          html += '</div>';
+        }
+        grid.innerHTML = html;
+
+        scrollHeatmapToEnd();
+        document.getElementById('heatmapSummary').textContent =
+          `${activeDays} active day${activeDays === 1 ? '' : 's'} in the last ${WEEKS} weeks`;
+
+        const chips = document.getElementById('streakChips');
+        const streaks = state.habits
+          .map((h) => ({ h, s: computeStreak(h) }))
+          .filter((x) => x.s.count >= 2)
+          .sort((a, b) => b.s.count - a.s.count)
+          .slice(0, 4);
+        chips.innerHTML = streaks.length
+          ? streaks.map((x) => `<span class="text-xs font-medium px-3 py-1.5 rounded-full bg-amber-100 text-amber-800">🔥 ${escapeHtml(x.h.title)} · ${x.s.count} ${x.s.unit}</span>`).join('')
+          : '<span class="text-xs text-stone-400">Complete a habit two days in a row to start a streak. One missed day is forgiven.</span>';
+      }
+
+      function scrollHeatmapToEnd() {
+        const grid = document.getElementById('heatmapGrid');
+        if (grid && grid.parentElement) grid.parentElement.scrollLeft = grid.parentElement.scrollWidth;
+      }
+
+      // ---------- mood check-in ----------
+      function renderMood() {
+        const row = document.getElementById('moodEmojiRow');
+        if (!row) return;
+        const checkin = state.dailyCheckins[activeDate] || {};
+        row.innerHTML = MOODS.map((m) =>
+          `<button type="button" data-mood="${m.v}" title="${m.l}" aria-label="${m.l}" aria-pressed="${Number(checkin.moodScore) === m.v}" class="mood-btn${Number(checkin.moodScore) === m.v ? ' sel' : ''}">${m.e}</button>`
+        ).join('');
+
+        const trend = document.getElementById('moodTrend');
+        let dots = '';
+        for (let i = 13; i >= 0; i--) {
+          const d = shiftDateStr(activeDate, -i);
+          const score = Number((state.dailyCheckins[d] || {}).moodScore) || 0;
+          const m = MOODS.find((x) => x.v === score);
+          dots += m
+            ? `<span class="mood-dot" title="${escapeHtml(shortDate(d) + ' · ' + m.l)}">${m.e}</span>`
+            : `<span class="mood-dot empty" title="${escapeHtml(shortDate(d) + ' · not logged')}">•</span>`;
+        }
+        trend.innerHTML = dots;
+
+        // Gentle insight: mood on stronger vs lighter habit days (last 30 days)
+        const hi = []; const lo = [];
+        for (let i = 0; i < 30; i++) {
+          const d = shiftDateStr(activeDate, -i);
+          const score = Number((state.dailyCheckins[d] || {}).moodScore) || 0;
+          if (!score) continue;
+          (dayCompletionPct(d) >= 0.6 ? hi : lo).push(score);
+        }
+        const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+        document.getElementById('moodInsight').textContent = (hi.length >= 2 && lo.length >= 2)
+          ? `On days you finish 60%+ of your habits your mood averages ${avg(hi).toFixed(1)}/5, versus ${avg(lo).toFixed(1)}/5 on lighter days.`
+          : 'Log your mood for a few days to see how it relates to your habits.';
+      }
+
+      // ---------- prayer times ----------
+      function prayerKey(date) {
+        const p = state.settings.prayer;
+        return `${date}|${p.city}|${p.country}|${p.method}`;
+      }
+      function getPrayerData(date) {
+        return state.prayerCache[prayerKey(date)] || null;
+      }
+      function parseHM(s) {
+        const m = /(\d{1,2}):(\d{2})/.exec(s || '');
+        return m ? m[1].padStart(2, '0') + ':' + m[2] : null;
+      }
+      function prunePrayerCache() {
+        const keys = Object.keys(state.prayerCache);
+        if (keys.length <= 60) return;
+        keys.sort((a, b) => (state.prayerCache[a].fetchedAt || 0) - (state.prayerCache[b].fetchedAt || 0));
+        keys.slice(0, keys.length - 60).forEach((k) => delete state.prayerCache[k]);
+      }
+
+      async function ensurePrayerTimes(date, force) {
+        const key = prayerKey(date);
+        if (!force && state.prayerCache[key]) return;
+        if (prayerInflight[key]) return;
+        if (!force && prayerFailed[key]) return;
+        prayerInflight[key] = true;
+        prayerFailed[key] = false;
+        try {
+          const [y, m, d] = date.split('-');
+          const p = state.settings.prayer;
+          const url = `https://api.aladhan.com/v1/timingsByCity/${d}-${m}-${y}`
+            + `?city=${encodeURIComponent(p.city)}&country=${encodeURIComponent(p.country)}&method=${encodeURIComponent(p.method)}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const json = await res.json();
+          const t = json && json.data && json.data.timings;
+          if (!t) throw new Error('Unexpected response');
+          const timings = {};
+          ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].forEach((k) => { timings[k] = parseHM(t[k]); });
+          if (PRAYERS.some((k) => !timings[k])) throw new Error('Missing prayer times');
+          const h = json.data.date && json.data.date.hijri;
+          const hijri = h && h.month ? `${h.day} ${h.month.en} ${h.year} AH` : '';
+          state.prayerCache[key] = { timings, hijri, fetchedAt: Date.now() };
+          prunePrayerCache();
+          saveState();
+        } catch (err) {
+          console.warn('Prayer times fetch failed:', err);
+          prayerFailed[key] = true;
+        } finally {
+          delete prayerInflight[key];
+          renderPrayerWidgets();
+        }
+      }
+
+      function togglePrayer(date, key) {
+        const log = Object.assign({}, state.prayerLogs[date] || {});
+        log[key] = !log[key];
+        state.prayerLogs[date] = log;
+        saveState();
+        renderPrayerWidgets();
+        showToast(log[key] ? `${key} marked as prayed.` : `${key} unmarked.`);
+      }
+
+      function prayerChipHtml(p, data, log, isToday, nowMin, compact) {
+        const t = data && data.timings ? data.timings[p] : null;
+        const done = Boolean(log[p]);
+        const due = isToday && !done && t && hmToMin(t) <= nowMin;
+        const tone = done
+          ? 'border-sage-200 bg-sage-50/50'
+          : (due ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-white hover:border-stone-300');
+        return `
+          <button type="button" data-prayer-toggle="${activeDate}|${p}" aria-pressed="${done}"
+            aria-label="${p} ${done ? 'prayed' : 'not yet prayed'}"
+            class="flex flex-col items-center gap-1 ${compact ? 'py-2 px-1' : 'py-3 px-2'} rounded-xl border ${tone} transition">
+            <span class="${compact ? 'text-[11px]' : 'text-xs'} font-semibold text-stone-800">${p}</span>
+            <span class="${compact ? 'text-[10px]' : 'text-sm font-medium'} text-stone-500">${fmt12(t)}</span>
+            <span class="w-5 h-5 rounded-full flex items-center justify-center border ${done ? 'bg-sage-600 border-sage-600 text-white' : 'border-stone-300 text-transparent'}">
+              <i class="fa-solid fa-check text-[10px]"></i>
+            </span>
+          </button>`;
+      }
+
+      function renderPrayerWidgets() {
+        const stripChips = document.getElementById('prayerStripChips');
+        if (!stripChips) return;
+
+        const today = toLocalDateStr();
+        const isToday = activeDate === today;
+        const key = prayerKey(activeDate);
+        if (!state.prayerCache[key] && !prayerInflight[key] && !prayerFailed[key]) ensurePrayerTimes(activeDate);
+
+        const data = getPrayerData(activeDate);
+        const loading = Boolean(prayerInflight[key]);
+        const failed = Boolean(prayerFailed[key]) && !data;
+        const log = state.prayerLogs[activeDate] || {};
+        const nowMin = hmToMin(nowHM());
+        const place = state.settings.prayer.city;
+        const hijriTxt = data && data.hijri ? data.hijri : '';
+        const dateLine = hijriTxt ? `${hijriTxt} · ${shortDate(activeDate)}` : shortDate(activeDate);
+
+        // Next-prayer summary
+        let nextName = ''; let nextTime = null; let nextMins = null; let allPassed = false;
+        if (data && isToday) {
+          const upcoming = PRAYERS.find((p) => data.timings[p] && hmToMin(data.timings[p]) > nowMin);
+          if (upcoming) { nextName = upcoming; nextTime = data.timings[upcoming]; nextMins = hmToMin(nextTime) - nowMin; }
+          else { allPassed = true; }
+        }
+        let stripNext = '';
+        if (loading) stripNext = 'Loading times…';
+        else if (failed) stripNext = 'Times unavailable · tap for details';
+        else if (nextName) stripNext = `Next: ${nextName} ${fmt12(nextTime)} · in ${humanMins(nextMins)}`;
+        else if (allPassed) stripNext = 'All of today’s prayers have passed';
+        else if (data) stripNext = place;
+
+        document.getElementById('prayerStripHijri').textContent = dateLine;
+        document.getElementById('prayerStripNext').textContent = stripNext;
+        stripChips.innerHTML = PRAYERS.map((p) => prayerChipHtml(p, data, log, isToday, nowMin, true)).join('');
+
+        // Prayer tab
+        const tabGrid = document.getElementById('prayerTimesGrid');
+        if (tabGrid) {
+          document.getElementById('prayerTabHijri').textContent = dateLine;
+          document.getElementById('prayerPlacePill').innerHTML =
+            `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(place)}`;
+          tabGrid.innerHTML = PRAYERS.map((p) => prayerChipHtml(p, data, log, isToday, nowMin, false)).join('');
+
+          const sunrise = data && data.timings.Sunrise;
+          let nextCard = '';
+          if (data) {
+            const headline = nextName
+              ? `${nextName} · ${fmt12(nextTime)}`
+              : (allPassed ? 'All done for today' : shortDate(activeDate));
+            const sub = nextName ? `in ${humanMins(nextMins)}` : (allPassed ? 'Fajr is next, in the morning' : 'Times for the selected day');
+            nextCard = `
+              <div class="flex items-center justify-between gap-4 rounded-2xl bg-sage-50/70 border border-sage-200/80 p-4">
+                <div>
+                  <p class="text-[11px] uppercase tracking-wider font-bold text-sage-700">${nextName ? 'Next prayer' : 'Today'}</p>
+                  <p class="text-xl font-bold text-stone-900">${escapeHtml(headline)}</p>
+                  <p class="text-xs text-stone-500">${escapeHtml(sub)}</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-[11px] text-stone-500">Sunrise</p>
+                  <p class="text-sm font-semibold text-stone-800">${fmt12(sunrise)}</p>
+                </div>
+              </div>`;
+          }
+          document.getElementById('prayerNextCard').innerHTML = nextCard;
+
+          let status = '';
+          if (loading) status = `<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Loading prayer times for ${escapeHtml(place)}…`;
+          else if (failed) status = `<span class="text-amber-800">Couldn’t load prayer times (are you offline?). You can still tick your prayers.</span> <button type="button" data-prayer-retry class="ml-1 underline font-semibold text-stone-800">Retry</button>`;
+          else if (data) status = `Times for ${escapeHtml(place)} · method ${escapeHtml(String(state.settings.prayer.method))} · saved for offline use.`;
+          document.getElementById('prayerStatusMsg').innerHTML = status;
+
+          renderPrayerWeek();
+        }
+      }
+
+      function renderPrayerWeek() {
+        const el = document.getElementById('prayerWeekGrid');
+        if (!el) return;
+        let total = 0; let fullDays = 0;
+        const cols = 'grid-template-columns:96px repeat(5,minmax(0,1fr)) 44px;';
+        let html = `<div class="grid items-center gap-2 pb-1 text-[11px] font-semibold text-stone-500" style="${cols}"><span></span>`
+          + PRAYERS.map((p) => `<span class="text-center">${p}</span>`).join('') + '<span class="text-center">Total</span></div>';
+        for (let i = 6; i >= 0; i--) {
+          const d = shiftDateStr(activeDate, -i);
+          const log = state.prayerLogs[d] || {};
+          const count = PRAYERS.filter((p) => log[p]).length;
+          total += count;
+          if (count === 5) fullDays++;
+          html += `<div class="grid items-center gap-2 py-1.5 border-t border-stone-100" style="${cols}">
+            <span class="text-xs ${d === activeDate ? 'font-bold text-stone-900' : 'text-stone-600'}">${escapeHtml(shortDate(d))}</span>
+            ${PRAYERS.map((p) => `
+              <span class="flex justify-center">
+                <button type="button" data-prayer-toggle="${d}|${p}" aria-label="${p} on ${escapeHtml(shortDate(d))}"
+                  class="w-6 h-6 rounded-full border flex items-center justify-center transition ${log[p] ? 'bg-sage-600 border-sage-600 text-white' : 'border-stone-300 text-transparent hover:border-sage-600'}">
+                  <i class="fa-solid fa-check text-[10px]"></i>
+                </button>
+              </span>`).join('')}
+            <span class="text-center text-xs font-semibold ${count === 5 ? 'text-sage-700' : 'text-stone-500'}">${count}/5</span>
+          </div>`;
+        }
+        el.innerHTML = html;
+        document.getElementById('prayerWeekSummary').textContent = `${total}/35 prayers · ${fullDays} full day${fullDays === 1 ? '' : 's'}`;
+      }
+
+      // ---------- Quran goal planner (khatm) ----------
+      function quranPagesSince(startDate, onlyDate) {
+        return (state.quranLogs || [])
+          .filter((l) => l.unitType === 'pages' && l.date >= startDate && (!onlyDate || l.date === onlyDate))
+          .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+      }
+
+      function renderQuranGoal() {
+        const el = document.getElementById('quranGoalCard');
+        if (!el) return;
+        const today = toLocalDateStr();
+        const goal = state.quranGoal;
+
+        if (!goal) {
+          const presets = [30, 60, 90, 180];
+          const perDay = QURAN_TOTAL_PAGES / goalDraftDays;
+          el.innerHTML = `
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-3">
+              <div>
+                <h2 class="text-lg font-bold text-stone-900"><i class="fa-solid fa-bullseye text-sage-600 mr-2"></i>Khatm Goal Planner</h2>
+                <p class="text-xs sm:text-sm text-stone-500 mt-0.5">Pick a finish line and Cadence works out your daily pages and tells you if you’re ahead or behind.</p>
+              </div>
+            </div>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-stone-600 mb-1.5">Finish the Quran in…</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${presets.map((d) => `<button type="button" data-goal-preset="${d}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${goalDraftDays === d ? 'bg-sage-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}">${d} days</button>`).join('')}
+                  <span class="text-xs text-stone-400">or</span>
+                  <input id="goalCustomDays" type="number" min="1" max="730" value="${goalDraftDays}" aria-label="Custom number of days" class="w-24 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+                  <span class="text-xs text-stone-500">days</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <div>
+                  <label class="block text-xs font-medium text-stone-600 mb-1" for="goalStartDate">Start date</label>
+                  <input id="goalStartDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-sm" />
+                </div>
+                <div class="p-3 rounded-xl bg-sage-50/70 border border-sage-200/80 text-sm text-stone-800">
+                  <span id="goalPreview" class="font-semibold">≈ ${Math.ceil(perDay)} pages / day</span>
+                  <span class="text-xs text-stone-500 block">${QURAN_TOTAL_PAGES} pages in total</span>
+                </div>
+              </div>
+              <label class="flex items-center gap-2.5 text-sm text-stone-700">
+                <input id="goalSyncHabit" type="checkbox" checked class="w-4 h-4" style="accent-color:#3b6e52" />
+                Set my “Read Quran” habit target to match
+              </label>
+              <button type="button" id="goalStartBtn" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 transition">
+                <i class="fa-solid fa-play mr-1.5"></i> Start plan
+              </button>
+            </div>`;
+
+          el.querySelectorAll('[data-goal-preset]').forEach((b) => b.addEventListener('click', () => {
+            goalDraftDays = Number(b.dataset.goalPreset);
+            renderQuranGoal();
+          }));
+          const custom = el.querySelector('#goalCustomDays');
+          custom.addEventListener('input', () => {
+            const v = Math.max(1, Math.min(730, Math.round(Number(custom.value) || 0)));
+            if (v) {
+              goalDraftDays = v;
+              el.querySelector('#goalPreview').textContent = `≈ ${Math.ceil(QURAN_TOTAL_PAGES / v)} pages / day`;
+            }
+          });
+          custom.addEventListener('change', () => renderQuranGoal());
+          el.querySelector('#goalStartBtn').addEventListener('click', () => {
+            const days = Math.max(1, Math.min(730, Math.round(goalDraftDays) || 30));
+            const startDate = el.querySelector('#goalStartDate').value || today;
+            const sync = el.querySelector('#goalSyncHabit').checked;
+            state.quranGoal = { days, startDate, total: QURAN_TOTAL_PAGES };
+            const perDayCeil = Math.ceil(QURAN_TOTAL_PAGES / days);
+            let extra = '';
+            if (sync) {
+              const h = state.habits.find((x) => x.id === 'h_quran');
+              if (h) {
+                h.target = perDayCeil;
+                if (h.bareMin > h.target) h.bareMin = h.target;
+                extra = ` “Read Quran” target is now ${perDayCeil} pages.`;
+              }
+            }
+            saveState();
+            renderAll();
+            showToast(`Plan started: about ${perDayCeil} pages a day.${extra}`);
+          });
+          return;
+        }
+
+        // Active plan
+        const TOTAL = goal.total || QURAN_TOTAL_PAGES;
+        const perDay = TOTAL / goal.days;
+        const perDayCeil = Math.ceil(perDay);
+        const doneRaw = quranPagesSince(goal.startDate);
+        const done = Math.min(TOTAL, doneRaw);
+        const idx = daysBetween(goal.startDate, today);
+        const todayPages = quranPagesSince(goal.startDate, today);
+        const endDate = shiftDateStr(goal.startDate, goal.days - 1);
+        const pct = Math.round((done / TOTAL) * 100);
+
+        let statusTitle = ''; let statusSub = ''; let statusTone = 'text-stone-900';
+        if (done >= TOTAL) {
+          statusTitle = 'Khatm complete 🎉'; statusSub = 'Alhamdulillah. You reached the finish line.'; statusTone = 'text-sage-700';
+        } else if (idx < 0) {
+          statusTitle = `Starts in ${-idx} day${idx === -1 ? '' : 's'}`; statusSub = `Begins ${shortDate(goal.startDate)}`;
+        } else if (idx >= goal.days) {
+          statusTitle = 'Plan window ended'; statusSub = `${Math.ceil(TOTAL - done)} pages left. Start a new plan when ready.`; statusTone = 'text-amber-800';
+        } else {
+          const owedBefore = perDay * idx;
+          const goalToday = perDay * (idx + 1);
+          if (done >= goalToday) {
+            const ahead = Math.floor(done - goalToday);
+            statusTitle = ahead >= 1 ? `${ahead} page${ahead === 1 ? '' : 's'} ahead` : 'On track';
+            statusSub = 'Today’s goal is done'; statusTone = 'text-sage-700';
+          } else if (done >= owedBefore - 0.5) {
+            statusTitle = 'On track';
+            statusSub = `${Math.ceil(goalToday - done)} page${Math.ceil(goalToday - done) === 1 ? '' : 's'} to hit today’s goal`;
+          } else {
+            const behind = Math.ceil(owedBefore - done);
+            const catchUp = Math.ceil((TOTAL - done) / (goal.days - idx));
+            statusTitle = `${behind} page${behind === 1 ? '' : 's'} behind`;
+            statusSub = `About ${catchUp} pages/day catches you up`; statusTone = 'text-amber-800';
+          }
+        }
+
+        let projected = '—'; let projectedSub = 'Shows after a few days of logging';
+        if (idx >= 2 && done > 0 && done < TOTAL) {
+          const pace = done / (idx + 1);
+          const daysLeft = Math.ceil((TOTAL - done) / pace);
+          projected = shortDate(shiftDateStr(today, daysLeft));
+          projectedSub = `at ${pace.toFixed(1)} pages/day so far`;
+        } else if (done >= TOTAL) { projected = 'Done'; projectedSub = ''; }
+
+        el.innerHTML = `
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-900"><i class="fa-solid fa-bullseye text-sage-600 mr-2"></i>Khatm in ${goal.days} days</h2>
+              <p class="text-xs sm:text-sm text-stone-500 mt-0.5">≈ ${perDayCeil} pages a day · ${shortDate(goal.startDate)} to ${shortDate(endDate)}</p>
+            </div>
+            <button type="button" id="goalResetBtn" class="px-3 py-1.5 rounded-xl text-xs font-medium border ${goalResetArmed ? 'border-amber-300 bg-amber-100 text-amber-900' : 'border-stone-200 text-stone-600 hover:bg-stone-50'} transition">
+              ${goalResetArmed ? 'Tap again to remove plan' : 'Change plan'}
+            </button>
+          </div>
+          <div>
+            <div class="flex items-baseline justify-between text-xs text-stone-500 mb-1.5">
+              <span><strong class="text-stone-900 text-sm">${Math.floor(done)}</strong> / ${TOTAL} pages</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+              <div class="h-full bg-sage-600 rounded-full transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <span class="text-[11px] text-stone-500 block">Today</span>
+              <span class="text-lg font-bold text-stone-900">${Math.floor(todayPages)} <span class="text-xs font-medium text-stone-500">/ ${perDayCeil} pages</span></span>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <span class="text-[11px] text-stone-500 block">Status</span>
+              <span class="text-lg font-bold ${statusTone}">${escapeHtml(statusTitle)}</span>
+              <span class="text-[11px] text-stone-500 block">${escapeHtml(statusSub)}</span>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <span class="text-[11px] text-stone-500 block">Projected finish</span>
+              <span class="text-lg font-bold text-stone-900">${escapeHtml(projected)}</span>
+              <span class="text-[11px] text-stone-500 block">${escapeHtml(projectedSub)}</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-stone-400">Only sessions logged in <strong>Pages</strong> count towards this plan.</p>`;
+
+        el.querySelector('#goalResetBtn').addEventListener('click', () => {
+          if (!goalResetArmed) {
+            goalResetArmed = true;
+            renderQuranGoal();
+            setTimeout(() => { if (goalResetArmed) { goalResetArmed = false; renderQuranGoal(); } }, 4000);
+            return;
+          }
+          goalResetArmed = false;
+          state.quranGoal = null;
+          saveState();
+          renderQuranGoal();
+          showToast('Goal plan removed. Your Quran logs are untouched.');
+        });
+      }
+
+      // ---------- reminders ----------
+      function sendNotification(title, body, tag, forceSystem) {
+        const focused = document.visibilityState === 'visible' && document.hasFocus();
+        showToast(`${title}: ${body}`, 'success', 9000);
+        if (!forceSystem && focused) return;
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body, tag, icon: 'icon-192.png' });
+            return;
+          } catch (e) { /* some mobile browsers only allow service-worker notifications */ }
+          if (navigator.serviceWorker) {
+            navigator.serviceWorker.getRegistration().then((reg) => {
+              if (reg) reg.showNotification(title, { body, tag, icon: 'icon-192.png' });
+            }).catch(() => {});
+          }
+        }
+      }
+
+      function checkReminders() {
+        try {
+          const rem = state.settings.reminders;
+          const today = toLocalDateStr();
+          const nowMin = hmToMin(nowHM());
+          if (!rem.fired || !rem.fired[today]) rem.fired = { [today]: {} };
+          const fired = rem.fired[today];
+          let changed = false;
+          const due = (id, tMin) => tMin != null && tMin >= 0 && nowMin >= tMin && nowMin < tMin + 10 && !fired[id];
+          const mark = (id) => { fired[id] = true; changed = true; };
+
+          Object.entries(rem.habitTimes || {}).forEach(([hid, hm]) => {
+            if (!hm) return;
+            const habit = state.habits.find((h) => h.id === hid);
+            if (!habit) return;
+            if (habit.cadence === 'weekdays' && isWeekendStr(today)) return;
+            const id = 'habit:' + hid;
+            if (due(id, hmToMin(hm))) {
+              mark(id);
+              if (!getHabitLog(today, hid).completed) sendNotification(`Time for ${habit.title}`, habit.cue || 'A small start counts.', id);
+            }
+          });
+
+          if (rem.nudgeOn && rem.nudgeTime && due('nudge', hmToMin(rem.nudgeTime))) {
+            mark('nudge');
+            const total = state.habits.length;
+            const done = state.habits.filter((h) => getHabitLog(today, h.id).completed).length;
+            if (done < total) sendNotification('Evening check-in', `${done} of ${total} habits done today. Even the bare-minimum version counts.`, 'nudge');
+          }
+
+          if (rem.prayerOn) {
+            const data = getPrayerData(today);
+            if (!data) { ensurePrayerTimes(today); }
+            else {
+              const lead = Number(rem.prayerLead) || 0;
+              PRAYERS.forEach((p) => {
+                const t = data.timings[p];
+                if (!t) return;
+                const id = 'prayer:' + p;
+                if (due(id, hmToMin(t) - lead)) {
+                  mark(id);
+                  if (!(state.prayerLogs[today] || {})[p]) {
+                    sendNotification(lead ? `${p} in ${lead} minutes` : `It’s time for ${p}`, `${p} · ${fmt12(t)}`, id);
+                  }
+                }
+              });
+            }
+          }
+          if (changed) saveState();
+        } catch (err) {
+          console.warn('Reminder check failed:', err);
+        }
+      }
+
+      function renderNotifStatus() {
+        const statusEl = document.getElementById('notifPermStatus');
+        const btn = document.getElementById('enableNotifBtn');
+        if (!statusEl || !btn) return;
+        if (!('Notification' in window)) {
+          statusEl.textContent = 'System notifications aren’t supported here';
+          btn.classList.add('hidden');
+          return;
+        }
+        const perm = Notification.permission;
+        if (perm === 'granted') { statusEl.textContent = 'Notifications: on ✓'; btn.classList.add('hidden'); }
+        else if (perm === 'denied') { statusEl.textContent = 'Notifications: blocked in browser settings'; btn.classList.add('hidden'); }
+        else { statusEl.textContent = 'Notifications: not enabled yet'; btn.classList.remove('hidden'); }
+      }
+
+      function renderSettingsPanel() {
+        const p = state.settings.prayer;
+        const rem = state.settings.reminders;
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('prayerCityInput', p.city);
+        setVal('prayerCountryInput', p.country);
+        setVal('prayerMethodSelect', String(p.method));
+        const nudgeOn = document.getElementById('remNudgeOn');
+        if (nudgeOn) nudgeOn.checked = Boolean(rem.nudgeOn);
+        setVal('remNudgeTime', rem.nudgeTime || '20:30');
+        const prayerOn = document.getElementById('remPrayerOn');
+        if (prayerOn) prayerOn.checked = Boolean(rem.prayerOn);
+        setVal('remPrayerLead', String(rem.prayerLead));
+
+        const list = document.getElementById('habitReminderList');
+        if (list && !list.contains(document.activeElement)) {
+          list.innerHTML = state.habits.map((h) => `
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs text-stone-700 truncate">${escapeHtml(h.title)}</span>
+              <input type="time" data-habit-reminder="${escapeHtml(h.id)}" value="${escapeHtml((rem.habitTimes || {})[h.id] || '')}" aria-label="Reminder time for ${escapeHtml(h.title)}"
+                class="shrink-0 px-2 py-1 rounded-lg border border-stone-200 bg-stone-50 text-xs" />
+            </div>`).join('');
+        }
+        renderNotifStatus();
+        updateInstallUi();
+      }
+
+      // ---------- installable app ----------
+      function isStandalone() {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      }
+
+      function updateInstallUi() {
+        const hdr = document.getElementById('installAppBtn');
+        if (hdr) hdr.classList.toggle('hidden', !(deferredInstallPrompt && !isStandalone()));
+        const body = document.getElementById('installCardBody');
+        if (!body) return;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iphone|ipad|ipod/i.test(ua);
+        const isAndroid = /android/i.test(ua);
+        let html = '';
+        if (isStandalone()) {
+          html = '<p class="font-semibold text-sage-700"><i class="fa-solid fa-circle-check mr-1.5"></i>You’re using Cadence as an installed app.</p>';
+        } else if (deferredInstallPrompt) {
+          html = `<button type="button" data-install-now class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-sage-600 text-white hover:bg-sage-700 transition"><i class="fa-solid fa-download mr-1.5"></i> Install Cadence</button>
+                  <p class="text-xs text-stone-500">One tap. It opens in its own window and keeps your data on this device.</p>`;
+        } else if (location.protocol === 'file:') {
+          html = `<p class="text-xs text-stone-600 leading-relaxed">You’re opening Cadence straight from a file. Browsers only offer “Install” for pages served over <strong>https://</strong>.
+                  Upload all the files from this folder (<code>index.html</code>, <code>manifest.webmanifest</code>, <code>sw.js</code> and the two icons) to any static host such as GitHub Pages, Netlify or Cloudflare Pages, then open that link on your phone.</p>`;
+        } else if (isIOS) {
+          html = '<ol class="list-decimal pl-5 text-xs text-stone-600 space-y-1"><li>Open this page in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button.</li><li>Choose <strong>Add to Home Screen</strong>.</li></ol>';
+        } else if (isAndroid) {
+          html = '<ol class="list-decimal pl-5 text-xs text-stone-600 space-y-1"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the <strong>⋮</strong> menu.</li><li>Choose <strong>Install app</strong> (or Add to Home screen).</li></ol>';
+        } else {
+          html = '<p class="text-xs text-stone-600 leading-relaxed">In Chrome or Edge, click the <strong>install icon</strong> at the right end of the address bar, or open the browser menu and choose <strong>Install Cadence</strong>. In Safari, use <strong>File → Add to Dock</strong>.</p>';
+        }
+        body.innerHTML = html;
+      }
+
+      async function triggerInstall() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (e) { /* ignore */ }
+        deferredInstallPrompt = null;
+        updateInstallUi();
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateInstallUi();
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        updateInstallUi();
+        showToast('Cadence installed. Find it on your home screen or app list.');
+      });
+
+      function initPwa() {
+        if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+          navigator.serviceWorker.register('sw.js').catch(() => { /* sw.js not deployed: app still works online */ });
+        }
+        updateInstallUi();
+      }
+
+      // ---------- event wiring for the new features ----------
+      function bindV2Events() {
+        document.getElementById('themeToggleBtn').addEventListener('click', () => {
+          state.settings.theme = isDarkNow() ? 'light' : 'dark';
+          saveState();
+          applyTheme();
+        });
+        if (window.matchMedia) {
+          const mq = window.matchMedia('(prefers-color-scheme: dark)');
+          const onChange = () => { if (!state.settings.theme) applyTheme(); };
+          if (mq.addEventListener) mq.addEventListener('change', onChange);
+        }
+
+        // Delegated clicks for dynamic elements
+        document.addEventListener('click', (e) => {
+          const pt = e.target.closest('[data-prayer-toggle]');
+          if (pt) { const [d, p] = pt.dataset.prayerToggle.split('|'); togglePrayer(d, p); return; }
+
+          if (e.target.closest('[data-prayer-retry]')) {
+            prayerFailed[prayerKey(activeDate)] = false;
+            ensurePrayerTimes(activeDate, true);
+            renderPrayerWidgets();
+            return;
+          }
+          if (e.target.closest('[data-open-prayer-tab]')) { setActiveTab('prayer'); return; }
+
+          const hm = e.target.closest('[data-hm-date]');
+          if (hm) {
+            activeDate = hm.dataset.hmDate;
+            setActiveTab('today');
+            renderAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+
+          const mb = e.target.closest('[data-mood]');
+          if (mb) {
+            const v = Number(mb.dataset.mood);
+            const cur = Number((state.dailyCheckins[activeDate] || {}).moodScore) || 0;
+            saveDailyCheckinPatch({ moodScore: cur === v ? 0 : v });
+            renderMood();
+            renderHeatmap();
+            return;
+          }
+
+          if (e.target.closest('[data-install-now]') || e.target.closest('#installAppBtn')) { triggerInstall(); }
+        });
+
+        // Prayer settings
+        document.getElementById('prayerSaveBtn').addEventListener('click', () => {
+          const city = document.getElementById('prayerCityInput').value.trim();
+          const country = document.getElementById('prayerCountryInput').value.trim();
+          const method = Number(document.getElementById('prayerMethodSelect').value) || 16;
+          if (!city || !country) { showToast('Please enter a city and country.', 'warn'); return; }
+          state.settings.prayer = { city, country, method };
+          saveState();
+          Object.keys(prayerFailed).forEach((k) => delete prayerFailed[k]);
+          ensurePrayerTimes(activeDate, true);
+          renderPrayerWidgets();
+          showToast(`Prayer times set to ${city}.`);
+        });
+
+        // Show the most recent weeks when the heatmap tab opens
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.addEventListener('click', () => { if (btn.dataset.tab === 'review') scrollHeatmapToEnd(); });
+        });
+
+        // Heatmap habit picker
+        document.getElementById('heatmapHabitSelect').addEventListener('change', (e) => {
+          heatmapHabit = e.target.value;
+          renderHeatmap();
+        });
+
+        // Reminders
+        const rem = () => state.settings.reminders;
+        document.getElementById('remNudgeOn').addEventListener('change', (e) => { rem().nudgeOn = e.target.checked; saveState(); showToast(e.target.checked ? 'Evening nudge on.' : 'Evening nudge off.'); });
+        document.getElementById('remNudgeTime').addEventListener('change', (e) => { rem().nudgeTime = e.target.value; saveState(); });
+        document.getElementById('remPrayerOn').addEventListener('change', (e) => { rem().prayerOn = e.target.checked; saveState(); showToast(e.target.checked ? 'Prayer reminders on.' : 'Prayer reminders off.'); });
+        document.getElementById('remPrayerLead').addEventListener('change', (e) => { rem().prayerLead = Number(e.target.value) || 0; saveState(); });
+        document.getElementById('habitReminderList').addEventListener('change', (e) => {
+          const id = e.target.dataset.habitReminder;
+          if (!id) return;
+          if (!rem().habitTimes) rem().habitTimes = {};
+          if (e.target.value) rem().habitTimes[id] = e.target.value; else delete rem().habitTimes[id];
+          saveState();
+          showToast(e.target.value ? 'Habit reminder saved.' : 'Habit reminder removed.');
+        });
+
+        const askPermission = () => {
+          if (!('Notification' in window)) return Promise.resolve('unsupported');
+          return Notification.requestPermission().then((perm) => { renderNotifStatus(); return perm; }).catch(() => 'default');
+        };
+        document.getElementById('enableNotifBtn').addEventListener('click', async () => {
+          const perm = await askPermission();
+          showToast(perm === 'granted' ? 'Notifications enabled.' : 'Notifications weren’t enabled. In-app reminders still work.', perm === 'granted' ? 'success' : 'warn');
+        });
+        document.getElementById('testNotifBtn').addEventListener('click', async () => {
+          if ('Notification' in window && Notification.permission === 'default') await askPermission();
+          sendNotification('Cadence reminder', 'This is how your reminders will look.', 'test', true);
+        });
+      }
+
+      function startReminderScheduler() {
+        setTimeout(checkReminders, 3000);
+        setInterval(checkReminders, 20000);
+        // keep the "next prayer" countdown fresh
+        setInterval(renderPrayerWidgets, 30000);
+      }
+
+      // Initialize app on load
+      document.addEventListener('DOMContentLoaded', () => {
+        applyTheme();
+        bindEvents();
+        bindV2Events();
+        setActiveTab('today');
+        renderAll();
+        initPwa();
+        startReminderScheduler();
+      });
+    })();
+  </script>
+</body>
+</html>
